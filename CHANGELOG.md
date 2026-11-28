@@ -4,6 +4,8 @@ Releases are tagged on `prod` ([docs/BRANCHES.md](docs/BRANCHES.md)).
 
 ## Unreleased (on dev)
 
+## v0.5.5
+
 ### CI
 - **GitHub Action fixes, from an independent review of v0.5.4:**
   - A folder whose name has a space was skipped, and the check stayed green. Globs now match such folders, and an entry per line names one.

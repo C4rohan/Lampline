@@ -484,7 +484,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: C4rohan/lampline/.github/actions/vk@v0.5.4
+      - uses: C4rohan/lampline/.github/actions/vk@v0.5.5
         with:
           agents: agents/*          # agent folders, or a folder of them; globs work
 ```
@@ -505,7 +505,7 @@ and pass its access token:
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
           service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
           token_format: access_token
-      - uses: C4rohan/lampline/.github/actions/vk@v0.5.4
+      - uses: C4rohan/lampline/.github/actions/vk@v0.5.5
         env:
           VK_GOOGLE_TOKEN: ${{ steps.google.outputs.access_token }}
         with:
@@ -526,7 +526,7 @@ and pass its access token:
 with the model your agents use:
 
 ```yaml
-      - uses: C4rohan/lampline/.github/actions/vk@v0.5.4
+      - uses: C4rohan/lampline/.github/actions/vk@v0.5.5
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         with:
