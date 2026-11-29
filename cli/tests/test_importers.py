@@ -15,6 +15,7 @@ import pytest
 
 from vk import agentfs
 from vk.cli import main
+from vk.exporters import export
 from vk.importers import ImportError_, convert, detect
 from vk.importers.common import Export
 from vk.lint import lint
@@ -219,8 +220,9 @@ def test_dfcx_flows_pages_and_routes(tmp_path):
 
     assert not _clean(agent)
     notes = "\n".join(report.notes)
-    for expected in ("event handler", "current page", "Only en was imported", "booking_api", "Dialogflow's webhook request format"):
+    for expected in ("current page", "Only en was imported", "booking_api", "Dialogflow's webhook request format"):
         assert expected in notes
+    assert "event handler" not in notes
     assert report.counts["flows"] == 2 and report.counts["pages"] == 3
 
 
@@ -290,6 +292,39 @@ def test_dfcx_conditions_no_match_and_reprompts_become_page_rules(tmp_path):
     order = [e["target"] for e in agent.definition["edges"] if e["source"] == "default-start-flow-collect-pet-info"]
     assert order.index("default-start-flow-hours") < order.index("hang-up")     # rules keep Dialogflow's order
     assert not _clean(agent)
+
+
+def test_dfcx_flow_no_match_no_input_handlers_and_export_round_trip(tmp_path):
+    files = dict(DFCX)
+    flow_path = "flows/Default Start Flow/Default Start Flow.json"
+    flow = json.loads(json.dumps(files[flow_path]))
+    flow["eventHandlers"] = [
+        {"event": "sys.no-match-default", "triggerFulfillment": _msg("Sorry, please say that another way.")},
+        {"event": "sys.no-input-2", "targetPage": "Silent Help", "triggerFulfillment": _msg("Let me help with that.")},
+        {"event": "sys.custom-event", "triggerFulfillment": _msg("Custom events stay out.")},
+    ]
+    files[flow_path] = flow
+    files["flows/Default Start Flow/pages/Silent Help.json"] = {
+        "displayName": "Silent Help", "entryFulfillment": _msg("Here is more help.")}
+
+    agent, report = convert(write_tree(tmp_path, files), "dfcx")
+    nodes, edges = _nodes(agent), _edges(agent)
+    main = nodes["Main menu"]["data"]
+    assert main["no_match_say"] == "Sorry, please say that another way."
+    assert main["max_attempts"] == 2
+    silent = edges[("Main menu", "Silent Help")]
+    assert silent["on"] == "no_match"
+    assert silent["label"] == "no input"
+    assert silent["condition"] == "When the caller doesn't answer."
+    assert silent["transition_speech"] == "Let me help with that."
+    assert "flow Default Start Flow: 1 event handler(s) (no-match, no-input, …) weren't carried over." in report.notes
+    assert not _clean(agent)
+
+    exported, _ = export(agent, "dfcx")
+    round_tripped, round_report = convert(exported)
+    assert "Silent Help" in _nodes(round_tripped)
+    assert not _clean(round_tripped)
+    assert round_report.source == "Dialogflow CX"
 
 
 # --- CX Agent Studio --------------------------------------------------------------
