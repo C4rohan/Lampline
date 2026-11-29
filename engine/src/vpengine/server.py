@@ -40,6 +40,7 @@ import secrets as _secrets
 import sys
 import time
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from importlib import resources
 from pathlib import Path
 from typing import Any
@@ -67,7 +68,7 @@ from . import improve as improve_module
 from .library import KINDS, Library, LibraryError
 from .connectors import ConnectorError, Connectors
 from .graph import Graph
-from .services import Config, ConfigError, default_model, make_llm
+from .services import Config, ConfigError, default_model, make_llm, parse_model_spec
 from . import pricing
 from . import realtime
 from .session import Session, TextSession, VoiceSession
@@ -99,6 +100,7 @@ class ChatStart(BaseModel):
     context: dict[str, Any] = Field(default_factory=dict)   # per-session overrides
     tools: list[dict[str, Any]] | None = None             # inline agents' HTTP tools
     mock_tools: bool = False                               # answer tools with their mock responses
+    model: str | None = None                               # local-only provider:model override, for vk bench
 
 
 class ChatMessage(BaseModel):
@@ -369,7 +371,10 @@ class Engine:
                      else self.cfg.realtime_model) if s2s else (self.cfg.model or default_model(self.cfg.llm))
             meta = session.meta or {}
             from .history import _channel
-            return pricing.estimate(getattr(session, "usage", None), cfg=self.cfg, minutes=(time.time() - session.created) / 60,
+            cfg = getattr(session, "cfg", self.cfg)
+            if not s2s:
+                model = cfg.model or default_model(cfg.llm)
+            return pricing.estimate(getattr(session, "usage", None), cfg=cfg, minutes=(time.time() - session.created) / 60,
                                     channel=_channel(session, meta), voice=voice, speech_to_speech=s2s, model=model)
         except Exception:  # noqa: BLE001
             log.exception("estimating the call's cost failed")
@@ -408,10 +413,11 @@ class Engine:
                           connectors=self.connectors if trusted else None, live=trusted, channel=channel)
 
     def new_text(self, graph: Graph, context: dict, *, mock_tools: bool = False, trusted: bool = True,
-                 channel: dict | None = None, meta: dict | None = None) -> TextSession:
+                 channel: dict | None = None, meta: dict | None = None, cfg: Config | None = None) -> TextSession:
         self._check_capacity(messaging=(channel or {}).get("kind") in MESSAGE_CHANNELS)
+        session_cfg = cfg or self.cfg
         try:
-            return self.add(TextSession(graph, self.cfg, variables=context, llm=self._make_llm(),
+            return self.add(TextSession(graph, session_cfg, variables=context, llm=self._make_llm(),
                                         tools=self.tool_runner(mock=mock_tools, trusted=trusted, channel=channel),
                                         meta=meta))
         except ConfigError as exc:
@@ -486,7 +492,15 @@ class IdempotencyKeys:
 
 
 def chat_payload(session: Session, events: list[dict]) -> dict:
-    return {"session_id": session.id, "ended": session.flow.ended, "events": events, **{
+    cfg = getattr(session, "cfg", None)
+    cost = None
+    if cfg is not None:
+        try:
+            cost = pricing.estimate(getattr(session, "usage", None), cfg=cfg, minutes=(time.time() - session.created) / 60,
+                                    channel="chat", voice=False, model=cfg.model or default_model(cfg.llm))
+        except Exception:  # noqa: BLE001 - a cost estimate must never break the chat itself
+            log.exception("estimating the chat's cost failed")
+    return {"session_id": session.id, "ended": session.flow.ended, "events": events, "cost": cost, **{
         k: v for k, v in session.summary().items() if k in ("current_step", "steps", "variables")}}
 
 
@@ -1112,9 +1126,18 @@ def create_app(engine: Engine) -> FastAPI:
             raise HTTPException(400, "give agent (a folder name) or name + definition")
         # Tools sent inline by someone not on this computer never see your secrets and never call out.
         trusted = not body.tools or _is_local(request)
+        session_cfg = None
+        if body.model:
+            if not _is_local(request):
+                raise HTTPException(403, "a model override can only be used on this computer")
+            try:
+                provider, model = parse_model_spec(body.model)
+            except ConfigError as exc:
+                raise HTTPException(422, str(exc)) from exc
+            session_cfg = replace(engine.cfg, llm=provider, model=model)
         session = engine.new_text(graph, body.context, mock_tools=body.mock_tools or not trusted, trusted=trusted,
                                   meta={**({"agent": body.agent, "channel": "web"} if body.agent else {}),
-                                        **_owned(request)})
+                                        **_owned(request)}, cfg=session_cfg)
         async with engine.locks[session.id]:
             try:
                 events = await session.open()

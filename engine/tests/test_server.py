@@ -64,6 +64,37 @@ async def test_chat_round_trip(client):
     assert (await client.post(f"/v1/chat/sessions/{sid}/messages", json={"text": "hi"})).status_code == 409
 
 
+async def test_chat_model_override_uses_that_model_and_prices_the_chat(make_client, fake_url, requests_seen):
+    priced = Config(llm="openai", model="fake-model", base_url=fake_url, price_llm_in="1", price_llm_out="2")
+    c = make_client(cfg_=priced)
+    r = await c.post("/v1/chat/sessions", json={"agent": "front-desk", "model": "openai:bench-model"})
+    assert r.status_code == 200, r.text
+    sid = r.json()["session_id"]
+    r = await c.post(f"/v1/chat/sessions/{sid}/messages", json={"text": "I need to move my appointment"})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert any(e.get("type") == "turn_metrics" and isinstance(e.get("model_ms"), (int, float)) for e in body["events"])
+    assert body["cost"]["total"] > 0 and body["cost"]["missing"] == []
+    assert body["cost"]["usage"]["llm_in"] > 0 and body["cost"]["usage"]["llm_out"] > 0
+    assert any(req.get("path", "").endswith("/chat/completions") and req.get("model") == "bench-model"
+               for req in requests_seen)
+    assert (await c.get("/v1/health")).json()["config"]["model"] == "fake-model"   # the saved model is unchanged
+    await c.post(f"/v1/chat/sessions/{sid}/end")
+    await c.aclose()
+
+
+async def test_chat_model_override_is_local_only(client):
+    r = await client.post("/v1/chat/sessions", json={"agent": "front-desk", "model": "openai:bench-model"},
+                          headers={"x-forwarded-for": "198.51.100.8"})
+    assert r.status_code == 403 and "on this computer" in r.json()["detail"]
+
+
+@pytest.mark.parametrize("model", ["fast", "unknown:fast", "openai:"])
+async def test_chat_model_override_is_checked(client, model):
+    r = await client.post("/v1/chat/sessions", json={"agent": "front-desk", "model": model})
+    assert r.status_code == 422
+
+
 async def test_inline_definition(client):
     r = await client.post("/v1/chat/sessions", json={"name": "Mini", "definition": mini_definition(),
                                                      "context_variables": {"business_name": "Riverside"},

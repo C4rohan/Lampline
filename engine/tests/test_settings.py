@@ -9,7 +9,7 @@ import httpx
 import pytest
 
 from vpengine.server import Engine, create_app
-from vpengine.services import Config, ConfigError, SpeechEndpointTTSService, make_stt, make_tts
+from vpengine.services import Config, ConfigError, SpeechEndpointTTSService, make_stt, make_tts, parse_model_spec
 from vpengine.settings import SettingsStore, check, public_view
 
 KEY = "sk-ant-test-0000000000001234"
@@ -64,6 +64,15 @@ def test_provider_switch_picks_a_default_model():
     assert Config.load({"VPE_LLM": "openai"}).model == "gpt-4.1-mini"
     assert Config.load({}).model == "claude-haiku-5-5"
     assert Config.load({"VPE_LLM": "openai", "VPE_LLM_MODEL": "llama3"}).model == "llama3"
+
+
+def test_model_specs_accept_aliases_and_reject_bad_input():
+    assert parse_model_spec("claude:claude-haiku-5-5") == ("anthropic", "claude-haiku-5-5")
+    assert parse_model_spec("gemini:gemini-3.6-flash") == ("google", "gemini-3.6-flash")
+    assert parse_model_spec("ollama:qwen3:4b") == ("ollama", "qwen3:4b")
+    for bad in ("qwen3", "unknown:x", "openai:"):
+        with pytest.raises(ConfigError):
+            parse_model_spec(bad)
 
 
 def test_readiness():

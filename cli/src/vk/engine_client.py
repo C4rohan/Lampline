@@ -22,12 +22,13 @@ class ApiError(Exception):
 
 class EngineClient:
     def __init__(self, url: str, agent: Agent, api_key: str | None = None, *, timeout: float = 120.0,
-                 transport: httpx.BaseTransport | None = None, live_tools: bool = False):
+                 transport: httpx.BaseTransport | None = None, live_tools: bool = False, model: str | None = None):
         headers = {"Accept": "application/json"}
         if api_key:
             headers["X-API-Key"] = api_key
         self.agent = agent
         self.live_tools = live_tools        # False: tools answer with their mock responses
+        self.model = model                  # provider:model override (vk bench); None: the engine's configured model
         self._http = httpx.Client(base_url=f"{url.rstrip('/')}/v1", headers=headers, timeout=timeout,
                                   transport=transport)
         self._turns: dict[str, int] = {}
@@ -67,15 +68,18 @@ class EngineClient:
         turn = {"id": f"{sid}-{n}", "status": "completed", "events": events}
         if user_text:
             turn["user_message"] = {"text": user_text}
-        return {"run_id": sid, "is_completed": bool(reply.get("ended")),
+        return {"run_id": sid, "is_completed": bool(reply.get("ended")), "cost": reply.get("cost"),
                 "session_data": {"turns": [turn], "status": "completed" if reply.get("ended") else "active"},
                 "engine": {k: reply.get(k) for k in ("steps", "variables", "current_step")}}
 
     def start_chat(self, *, initial_context: dict | None = None,
-                   name: str | None = None, timeout: float = 120.0) -> dict:
+                   name: str | None = None, timeout: float = 120.0, model: str | None = None) -> dict:
         body = {"name": self.agent.name, "definition": self.agent.definition,
                 "context_variables": self.agent.context_variables or {}, "context": initial_context or {},
                 "tools": self.agent.tools or [], "mock_tools": not self.live_tools}
+        chosen = model or self.model
+        if chosen:
+            body["model"] = chosen
         return self._shape(self._request("POST", "/chat/sessions", json=body, timeout=timeout), None)
 
     def send_chat(self, run_id: str, text: str, *, timeout: float = 120.0) -> dict:
