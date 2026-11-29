@@ -672,13 +672,14 @@ def convert(source, name: str = "") -> tuple[Any, Report]:
     flow_nodes = set(flow_step.values())
     for n in list(g.nodes):
         d = n["data"]
-        if (n["id"] not in flow_nodes or n["type"] != "agentNode" or d.get("mode") != "scripted" or d.get("say") or d.get("form")
-                or d.get("no_match_say")):
+        if n["id"] not in flow_nodes or n["type"] != "agentNode" or d.get("mode") != "scripted" or d.get("say") or d.get("form"):
             continue
         outs = [e for e in g.edges if e["source"] == n["id"]]
         if len(outs) != 1 or not outs[0]["data"].get("otherwise") or outs[0]["data"].get("transition_speech") or outs[0]["target"] == n["id"]:
             continue
         nxt = outs[0]["target"]
+        if d.get("no_match_say") and by_id[nxt]["type"] == "agentNode" and not by_id[nxt]["data"].get("no_match_say"):
+            by_id[nxt]["data"]["no_match_say"] = d["no_match_say"]     # flow handlers still apply on the page it passed to
         g.edges.remove(outs[0])
         keys = set()
         for e in list(g.edges):

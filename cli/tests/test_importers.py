@@ -327,6 +327,25 @@ def test_dfcx_flow_no_match_no_input_handlers_and_export_round_trip(tmp_path):
     assert round_report.source == "Dialogflow CX"
 
 
+def test_dfcx_flow_reprompt_follows_a_pass_through_start_page(tmp_path):
+    files = dict(DFCX)
+    flow_path = "flows/Default Start Flow/Default Start Flow.json"
+    flow = json.loads(json.dumps(files[flow_path]))
+    flow["transitionRoutes"] = [
+        {"intent": "Default Welcome Intent", "triggerFulfillment": _msg("Thanks for calling."), "targetPage": "Hours"}]
+    flow["transitionRouteGroups"] = []
+    flow["eventHandlers"] = [{"event": "sys.no-match-default", "triggerFulfillment": _msg("Please say that another way.")}]
+    files[flow_path] = flow
+    for rel in list(files):
+        if rel.startswith(("playbooks/", "tools/")):
+            files.pop(rel)
+
+    agent, _ = convert(write_tree(tmp_path, files), "dfcx")
+    nodes = _nodes(agent)
+    assert "Main menu" not in nodes                         # the pass-through start page is still skipped
+    assert nodes["Hours"]["data"]["no_match_say"] == "Please say that another way."
+
+
 # --- CX Agent Studio --------------------------------------------------------------
 
 def test_ces_agents_children_and_tools(tmp_path):
