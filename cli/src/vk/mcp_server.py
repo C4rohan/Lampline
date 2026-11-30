@@ -62,7 +62,9 @@ TOOLS = [
      "inputSchema": _schema({"agent": AGENT,
                              "match": {"type": "string", "description": "only tests whose name or file contains this"},
                              "repeat": {"type": "integer", "minimum": 1, "maximum": 10,
-                                        "description": "run every test this many times (default 1)"}}, ["agent"])},
+                                        "description": "run every test this many times (default 1)"},
+                             "jobs": {"type": "integer", "minimum": 1, "maximum": 8,
+                                      "description": "run up to this many test files at once (default 1)"}}, ["agent"])},
     {"name": "read_prompt", "description": "Read one step's prompt, and list every step's name and id.",
      "inputSchema": _schema({"agent": AGENT, "step": STEP}, ["agent", "step"])},
     {"name": "write_prompt",
@@ -195,7 +197,11 @@ class Server:
         repeat = args.get("repeat") or 1
         if not isinstance(repeat, int) or not 1 <= repeat <= 10:
             raise ToolError("repeat is 1 to 10")
-        argv = ["test", str(folder), "--format", "json", "--url", self.url, "--repeat", str(repeat)]
+        jobs = args.get("jobs") or 1
+        if not isinstance(jobs, int) or not 1 <= jobs <= 8:
+            raise ToolError("jobs is 1 to 8")
+        argv = ["test", str(folder), "--format", "json", "--url", self.url, "--repeat", str(repeat),
+                "--jobs", str(jobs)]
         if args.get("match"):
             argv += ["-k", str(args["match"])[:200]]
         out, err = io.StringIO(), io.StringIO()

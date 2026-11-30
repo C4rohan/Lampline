@@ -22,6 +22,7 @@ import os
 import re
 import shutil
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from importlib import resources
 from pathlib import Path
 from xml.etree import ElementTree
@@ -424,7 +425,12 @@ def _run_repeated(client, sc, context, repeat: int, label: str, sink: list | Non
         try:
             result = scenario.run(client, sc, context)
         except ApiError as exc:
-            result = scenario.Result(sc, scenario.Transcript(), [f"{label} error: {exc}"], 0.0)
+            message = f"{label} error: {exc}"
+            if exc.status == 429:
+                where = ("the engine's concurrent-session limit" if label == "engine"
+                         else "the target's concurrent-request limit")
+                message += f"; {where} was hit (lower --jobs or wait for active sessions)"
+            result = scenario.Result(sc, scenario.Transcript(), [message], 0.0)
         if sink is not None:
             sink.append(result.transcript)
         results.append(result)
@@ -433,6 +439,28 @@ def _run_repeated(client, sc, context, repeat: int, label: str, sink: list | Non
     shown = next((r for r in results if not r.passed), results[-1])
     return scenario.Result(sc, shown.transcript, shown.failures, sum(r.seconds for r in results),
                            runs=len(results), passes=sum(r.passed for r in results))
+
+
+def _run_in_file_order(client, scenarios, context, repeat: int, label: str, jobs: int, sink: list | None = None):
+    """Run tests concurrently, but yield their results in the test files' order.
+
+    Coverage transcripts are collected per worker and merged by the caller's thread,
+    so no result or coverage list is mutated from several threads.
+    """
+    if jobs == 1:
+        for sc in scenarios:
+            yield _run_repeated(client, sc, context, repeat, label, sink)
+        return
+
+    def one(sc):
+        local_sink = [] if sink is not None else None
+        return _run_repeated(client, sc, context, repeat, label, local_sink), local_sink
+
+    with ThreadPoolExecutor(max_workers=jobs, thread_name_prefix="vk-test") as pool:
+        for result, local_sink in pool.map(one, scenarios):
+            if sink is not None:
+                sink.extend(local_sink or [])
+            yield result
 
 
 def _mark(r: scenario.Result) -> str:
@@ -468,6 +496,9 @@ def cmd_test(args) -> int:
         return 1
     if not 1 <= args.repeat <= 10:
         _err("error: --repeat is 1 to 10")
+        return 1
+    if not 1 <= args.jobs <= 8:
+        _err("error: --jobs is 1 to 8")
         return 1
     url = args.url or os.environ.get("VK_ENGINE_URL") or "http://localhost:7860"
     targets = [t.strip() for t in (args.target or "engine").split(",") if t.strip()]
@@ -587,8 +618,8 @@ def _test_on_engine(args, agent, folder: Path, scenarios, url: str) -> int:
             _out(f"engine {url}: {cfg.get('llm')} {cfg.get('model')}\n")
         transcripts: list | None = [] if args.coverage else None
         results = []
-        for sc in scenarios:
-            result = _run_repeated(c, sc, agent.context_variables, args.repeat, "engine", transcripts)
+        for result in _run_in_file_order(c, scenarios, agent.context_variables, args.repeat, "engine",
+                                         args.jobs, transcripts):
             results.append(result)
             if args.format == "text":
                 _print_result(result, args.verbose)
@@ -636,8 +667,7 @@ def _test_targets(args, agent, folder: Path, scenarios, url: str, targets: list[
             if args.format == "text":
                 _out(f"== {label}\n")
             results = []
-            for sc in scenarios:
-                result = _run_repeated(client, sc, agent.context_variables, args.repeat, target)
+            for result in _run_in_file_order(client, scenarios, agent.context_variables, args.repeat, target, args.jobs):
                 results.append(result)
                 if args.format == "text":
                     _print_result(result, args.verbose)
@@ -835,6 +865,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("-v", "--verbose", action="store_true", help="print transcripts of passing tests too")
     s.add_argument("--repeat", type=int, default=1, metavar="N",
                    help="run every test N times (1-10); a test that passes only some of the time is reported as flaky")
+    s.add_argument("--jobs", type=int, default=1, metavar="N",
+                   help="run up to N test files at once (1-8); output stays in file order")
     s.add_argument("--allow-flaky", action="store_true", help="with --repeat: flaky tests don't fail the run")
     s.add_argument("--coverage", action="store_true",
                    help="after the run, list the steps and routes no test went through (engine target only)")
