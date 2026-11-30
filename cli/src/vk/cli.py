@@ -302,7 +302,7 @@ def _case_files(cases: list[dict], folder: Path) -> list[tuple[Path, dict, dict]
 def _confirm_overwrite(count: int) -> bool:
     _out(f"overwrite {count} existing test file{'s' if count != 1 else ''}? [y/N]")
     try:
-        answer = input("> ")
+        answer = input()
     except EOFError:
         return False
     return answer.strip().lower() in ("y", "yes")
