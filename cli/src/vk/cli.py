@@ -279,7 +279,7 @@ def _case_scenario(case: dict, index: int) -> dict:
     criteria = [str(x).strip() for x in (case.get("criteria") or []) if str(x).strip()]
     doc = {"name": name, "caller": {"persona": persona, "goal": goal}}
     if criteria:
-        doc["expect"] = {"says": criteria}
+        doc["criteria"] = criteria
     return doc
 
 
@@ -344,10 +344,11 @@ def cmd_cases_import(args) -> int:
     _out(f"will write {len(files)} test file{'s' if len(files) != 1 else ''} in {folder / 'tests'}:")
     for path, doc, case in files:
         rel = path.relative_to(folder)
-        checks = len((doc.get("expect") or {}).get("says") or [])
+        checks = len(doc.get("criteria") or [])
         exists = " (exists)" if path.exists() else ""
         _out(f"  {rel}: {doc['name']}{exists}")
-        _out(f"    goal: {doc['caller']['goal']}; expect.says: {checks} check{'s' if checks != 1 else ''}")
+        _out(f"    goal: {doc['caller']['goal']}; criteria: {checks} check{'s' if checks != 1 else ''} "
+             "(criteria are not checked by vk test)")
         if str(case.get("notes") or "").strip():
             _out(f"    note: {str(case['notes']).strip()}")
 

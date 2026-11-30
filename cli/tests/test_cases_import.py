@@ -28,6 +28,7 @@ def test_cases_import_a_small_csv(run, engine, tmp_path):
     }]
     test_file = folder / "tests" / "balance-by-phone.yaml"
     assert "tests/balance-by-phone.yaml" in out
+    assert "criteria are not checked by vk test" in out
     doc = yaml.safe_load(test_file.read_text(encoding="utf-8"))
     assert doc == {
         "name": "Balance by phone",
@@ -35,11 +36,12 @@ def test_cases_import_a_small_csv(run, engine, tmp_path):
             "persona": CASES[0]["persona"],
             "goal": "hear the account balance",
         },
-        "expect": {"says": CASES[0]["criteria"]},
+        "criteria": CASES[0]["criteria"],
     }
     from vk import scenario
     loaded = scenario.load(folder)
     assert loaded[0].caller["goal"] == "hear the account balance"
+    assert loaded[0].expect == {}
 
 
 def test_cases_import_a_plain_text_script(run, engine, tmp_path):

@@ -146,13 +146,13 @@ vk cases import scripts.csv --dir agents/front-desk
 
 `vk cases import` sends the script text to the engine's existing conversion
 endpoint and writes one `tests/<case>.yaml` per converted case: a model-played
-`caller:` with the persona and goal, and the checks under `expect`. CSV and
-plain-text exports work directly; an `.xlsx` file is read as text in the same
-way as the Evals page, so no spreadsheet dependency is required. The command
-lists the files before writing them and asks before replacing existing tests;
-pass `--yes` to overwrite without the question. Review the imported checks:
-`vk test` matches `expect.says` as literal text rather than grading free-text
-eval criteria.
+`caller:` with the persona and goal. Converted eval criteria stay in the file
+as a top-level `criteria:` list for review. They are not copied into `expect`
+because they are "what must be true afterwards" checks that need model grading;
+`vk test` ignores them, and the import preview says they are not checked. CSV
+and plain-text exports work directly. The command lists the files before
+writing them and asks before replacing existing tests; pass `--yes` to
+overwrite without the question.
 
 Good to know:
 - **Keypad steps (DTMF)** become spoken digits: the Test Caller says "4 4 7 2 1"
