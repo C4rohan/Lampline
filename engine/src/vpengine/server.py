@@ -40,7 +40,6 @@ import secrets as _secrets
 import sys
 import time
 from contextlib import asynccontextmanager
-from dataclasses import replace
 from importlib import resources
 from pathlib import Path
 from typing import Any
@@ -68,7 +67,7 @@ from . import improve as improve_module
 from .library import KINDS, Library, LibraryError
 from .connectors import ConnectorError, Connectors
 from .graph import Graph
-from .services import Config, ConfigError, default_model, make_llm, parse_model_spec
+from .services import Config, ConfigError, default_model, make_llm, model_override_config
 from . import pricing
 from . import realtime
 from .session import Session, TextSession, VoiceSession
@@ -1131,10 +1130,9 @@ def create_app(engine: Engine) -> FastAPI:
             if not _is_local(request):
                 raise HTTPException(403, "a model override can only be used on this computer")
             try:
-                provider, model = parse_model_spec(body.model)
+                session_cfg = model_override_config(engine.cfg, body.model)
             except ConfigError as exc:
                 raise HTTPException(422, str(exc)) from exc
-            session_cfg = replace(engine.cfg, llm=provider, model=model)
         session = engine.new_text(graph, body.context, mock_tools=body.mock_tools or not trusted, trusted=trusted,
                                   meta={**({"agent": body.agent, "channel": "web"} if body.agent else {}),
                                         **_owned(request)}, cfg=session_cfg)

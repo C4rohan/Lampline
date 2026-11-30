@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import os
 import re
-from dataclasses import dataclass, field, fields
+from dataclasses import dataclass, field, fields, replace
 from typing import Any, AsyncGenerator
 
 from pipecat.services.llm_service import LLMService
@@ -145,6 +145,13 @@ def parse_model_spec(value: str) -> tuple[str, str]:
     if len(model) > 200:
         raise ConfigError("model names are at most 200 characters")
     return provider, model
+
+
+def model_override_config(cfg: "Config", value: str) -> "Config":
+    """Config for one provider:model override, without a stale OpenAI-compatible endpoint."""
+    provider, model = parse_model_spec(value)
+    base_url = cfg.base_url if provider == cfg.llm else ""
+    return replace(cfg, llm=provider, model=model, base_url=base_url)
 
 
 # Every setting, the environment variable it can come from, and how the UI labels it.

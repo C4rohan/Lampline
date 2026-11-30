@@ -156,6 +156,9 @@ ratings:
 | `ollama:qwen3:0.6b` | 0/5 | 132 ms | 316 ms | $0.000000 |
 | `ollama:qwen3:1.7b` | 1/5 | 214 ms | 472 ms | $0.000000 |
 
+These small local models are there to show the range of results and timings;
+they are not a recommendation of models for production calls.
+
 ### Publish a JUnit report
 
 Run `vk test agents/front-desk --format junit > results.xml` to write one test case
