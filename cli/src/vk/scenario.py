@@ -79,6 +79,8 @@ class Transcript:
     errors: list[str] = field(default_factory=list)
     ended: bool = False
     self_transitions: set[str] = field(default_factory=set)
+    latencies: list[int] = field(default_factory=list)      # response_ms on voice, model_ms on text chat
+    cost: dict | None = None                                # the engine's latest cumulative cost estimate
 
     def add_turn(self, turn: dict) -> None:
         user = (turn.get("user_message") or {}).get("text")
@@ -105,6 +107,12 @@ class Transcript:
                 self.lines.append(("tool", payload["function_name"]))
             elif kind == "execution_error":
                 self.errors.append(str(payload.get("message", "execution error")))
+            elif kind == "turn_metrics":
+                value = payload.get("response_ms")
+                if not isinstance(value, (int, float)):
+                    value = payload.get("model_ms")      # text chat: model time only, by design
+                if isinstance(value, (int, float)):
+                    self.latencies.append(int(round(value)))
         if not spoke and (turn.get("assistant_message") or {}).get("text"):
             self.lines.append(("agent", turn["assistant_message"]["text"]))
 
@@ -140,6 +148,8 @@ class Result:
             "flaky": self.flaky,
             "failures": self.failures,
             "seconds": round(self.seconds, 2),
+            "latencies_ms": self.transcript.latencies,
+            "cost": self.transcript.cost,
             "steps": [n["name"] or n["id"] for n in self.transcript.nodes],
             "tools": self.transcript.tools,
             "transcript": [{"who": w, "text": t} for w, t in self.transcript.lines],
@@ -320,6 +330,8 @@ def evaluate(expect: dict, t: Transcript, prefix: str = "") -> list[str]:
 
 
 def _absorb(session: dict, transcript: Transcript, seen: set[str]) -> None:
+    if session.get("cost") is not None:
+        transcript.cost = session["cost"]
     for turn in (session.get("session_data") or {}).get("turns") or []:
         tid = turn.get("id")
         if turn.get("status") == "completed" and tid not in seen:

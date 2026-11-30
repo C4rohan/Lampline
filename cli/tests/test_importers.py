@@ -15,6 +15,7 @@ import pytest
 
 from vk import agentfs
 from vk.cli import main
+from vk.exporters import export
 from vk.importers import ImportError_, convert, detect
 from vk.importers.common import Export
 from vk.lint import lint
@@ -207,6 +208,8 @@ def test_dfcx_flows_pages_and_routes(tmp_path):
     assert done["otherwise"] is True and done["transition_speech"] == "You're all set."
     assert "when" not in edges[("Collect Pet Info", "Hand off to a person")]   # intent routes stay for the model
     assert nodes["Main menu"]["data"]["no_match_say"] == "Sorry, could you say that again?"
+    assert pet["no_match_say"] == "Sorry, could you say that again?"          # inherited from the flow
+    assert nodes["Hours"]["data"]["no_match_say"] == "Sorry, could you say that again?"
     assert nodes["Hours"]["data"]["say"].startswith("We're open")
     assert agent.context_variables == {"caller_name": "", "balance": None}
 
@@ -219,8 +222,9 @@ def test_dfcx_flows_pages_and_routes(tmp_path):
 
     assert not _clean(agent)
     notes = "\n".join(report.notes)
-    for expected in ("event handler", "current page", "Only en was imported", "booking_api", "Dialogflow's webhook request format"):
+    for expected in ("current page", "Only en was imported", "booking_api", "Dialogflow's webhook request format"):
         assert expected in notes
+    assert "event handler" not in notes
     assert report.counts["flows"] == 2 and report.counts["pages"] == 3
 
 
@@ -290,6 +294,91 @@ def test_dfcx_conditions_no_match_and_reprompts_become_page_rules(tmp_path):
     order = [e["target"] for e in agent.definition["edges"] if e["source"] == "default-start-flow-collect-pet-info"]
     assert order.index("default-start-flow-hours") < order.index("hang-up")     # rules keep Dialogflow's order
     assert not _clean(agent)
+
+
+def test_dfcx_flow_no_match_no_input_handlers_and_export_round_trip(tmp_path):
+    files = dict(DFCX)
+    flow_path = "flows/Default Start Flow/Default Start Flow.json"
+    flow = json.loads(json.dumps(files[flow_path]))
+    flow["eventHandlers"] = [
+        {"event": "sys.no-match-default", "triggerFulfillment": _msg("Sorry, please say that another way.")},
+        {"event": "sys.no-input-2", "targetPage": "Silent Help", "triggerFulfillment": _msg("Let me help with that.")},
+        {"event": "sys.custom-event", "triggerFulfillment": _msg("Custom events stay out.")},
+    ]
+    files[flow_path] = flow
+    files["flows/Default Start Flow/pages/Silent Help.json"] = {
+        "displayName": "Silent Help", "entryFulfillment": _msg("Here is more help.")}
+
+    agent, report = convert(write_tree(tmp_path, files), "dfcx")
+    nodes, edges = _nodes(agent), _edges(agent)
+    main = nodes["Main menu"]["data"]
+    assert main["no_match_say"] == "Sorry, please say that another way."
+    assert main["max_attempts"] == 2
+    silent = edges[("Main menu", "Silent Help")]
+    assert silent["on"] == "no_match"
+    assert silent["label"] == "no input"
+    assert silent["condition"] == "When the caller doesn't answer."
+    assert silent["transition_speech"] == "Let me help with that."
+    assert "flow Default Start Flow: 1 event handler(s) (no-match, no-input, …) weren't carried over." in report.notes
+    assert not _clean(agent)
+
+    exported, _ = export(agent, "dfcx")
+    round_tripped, round_report = convert(exported)
+    assert "Silent Help" in _nodes(round_tripped)
+    assert not _clean(round_tripped)
+    assert round_report.source == "Dialogflow CX"
+
+
+def test_dfcx_flow_handlers_inherit_to_scripted_pages_and_page_handlers_win(tmp_path):
+    files = dict(DFCX)
+    flow_path = "flows/Default Start Flow/Default Start Flow.json"
+    flow = json.loads(json.dumps(files[flow_path]))
+    flow["eventHandlers"] = [
+        {"event": "sys.no-match-default", "triggerFulfillment": _msg("Please say that another way.")},
+        {"event": "sys.no-input-2", "targetPage": "Silent Help", "triggerFulfillment": _msg("Let me help with that.")},
+    ]
+    files[flow_path] = flow
+    pet_path = "flows/Default Start Flow/pages/Collect Pet Info.json"
+    pet_page = json.loads(json.dumps(files[pet_path]))
+    pet_page["eventHandlers"] = [
+        {"event": "sys.no-match-default", "triggerFulfillment": _msg("Use the page's own wording.")},
+        {"event": "sys.no-match-3", "targetPage": "END_FLOW_WITH_HUMAN_ESCALATION"},
+    ]
+    files[pet_path] = pet_page
+    files["flows/Default Start Flow/pages/Silent Help.json"] = {
+        "displayName": "Silent Help", "entryFulfillment": _msg("Here is more help.")}
+
+    agent, _ = convert(write_tree(tmp_path, files), "dfcx")
+    nodes, edges = _nodes(agent), _edges(agent)
+    assert nodes["Main menu"]["data"]["no_match_say"] == "Please say that another way."
+    assert nodes["Hours"]["data"]["no_match_say"] == "Please say that another way."
+    assert nodes["Collect Pet Info"]["data"]["no_match_say"] == "Use the page's own wording."
+    inherited = edges[("Hours", "Silent Help")]
+    assert inherited["on"] == "no_match" and inherited["transition_speech"] == "Let me help with that."
+    assert nodes["Hours"]["data"]["max_attempts"] == 2
+    assert ("Collect Pet Info", "Silent Help") not in edges
+    assert edges[("Collect Pet Info", "Hand off to a person")]["on"] == "no_match"
+    assert nodes["Collect Pet Info"]["data"]["max_attempts"] == 3
+    assert not _clean(agent)
+
+
+def test_dfcx_flow_reprompt_follows_a_pass_through_start_page(tmp_path):
+    files = dict(DFCX)
+    flow_path = "flows/Default Start Flow/Default Start Flow.json"
+    flow = json.loads(json.dumps(files[flow_path]))
+    flow["transitionRoutes"] = [
+        {"intent": "Default Welcome Intent", "triggerFulfillment": _msg("Thanks for calling."), "targetPage": "Hours"}]
+    flow["transitionRouteGroups"] = []
+    flow["eventHandlers"] = [{"event": "sys.no-match-default", "triggerFulfillment": _msg("Please say that another way.")}]
+    files[flow_path] = flow
+    for rel in list(files):
+        if rel.startswith(("playbooks/", "tools/")):
+            files.pop(rel)
+
+    agent, _ = convert(write_tree(tmp_path, files), "dfcx")
+    nodes = _nodes(agent)
+    assert "Main menu" not in nodes                         # the pass-through start page is still skipped
+    assert nodes["Hours"]["data"]["no_match_say"] == "Please say that another way."
 
 
 # --- CX Agent Studio --------------------------------------------------------------

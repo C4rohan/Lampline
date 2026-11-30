@@ -45,6 +45,7 @@ Two sections are notes for you and your tools, not part of the agent itself:
 | `vk lint DIR... [--format json] [--strict]` | Offline checks; exit 1 on errors (`--strict`: on warnings too). Each DIR is an agent folder, or a folder of agent folders (`vk lint agents` lints every agent in `agents/`) |
 | `vk graph DIR` | Print a Mermaid flowchart of the agent's steps and routes, offline. See [Graph](#graph) |
 | `vk test DIR [-k TEXT] [--url URL] [--format FORMAT] [-v] [--live-tools] [--repeat N] [--allow-flaky] [--coverage]` | Run `tests/*.yaml` conversations on the engine, with the folder as it is on disk |
+| `vk bench DIR --models provider:model,... [--format text\|json\|markdown]` | Compare models by tests passed, typical and slow model response time, and estimated cost per call |
 | `vk test DIR --target dfcx\|ces\|engine,dfcx --agent RESOURCE` | Run the same tests against your live Dialogflow CX agent or CX Agent Studio app, or side by side with the engine |
 | `vk templates list` / `vk templates install NAME [--dir D] [--name N]` | Starter agents |
 | `vk import dfcx\|ces\|auto EXPORT [--dir D] [--name N]` | Turn a Dialogflow CX or CX Agent Studio export (zip or folder) into an agent folder, offline. See [Import](#import) |
@@ -119,6 +120,44 @@ FAIL  caller asks about Saturday hours  (1 turn(s), 1.9s)  Greeting → Router
           caller: What time are you open on Saturday?
            agent: ...
 ```
+
+### Bench: compare models
+
+`vk bench` runs the same `tests/*.yaml` conversations once against each model and
+prints a comparison: tests passed, typical (p50) and slow (p95) model response
+time, and the estimated cost of one test call. It uses text chat, so the times
+are the model's time only — speech recognition, speaking and the phone line are
+not included.
+
+```bash
+vk bench agents/front-desk --models ollama:qwen3:0.6b,ollama:qwen3:1.7b
+vk bench agents/front-desk --models ollama:qwen3:4b,claude:claude-haiku-5-5 --format markdown
+```
+
+Each model is `provider:model`. The provider is one of the engine's providers
+(`anthropic`, `openai`, `google`, `ollama` and the rest); `claude` and `gemini`
+work as aliases for `anthropic` and `google`. The engine must already have that
+provider's key or local server in its settings or environment. For safety, the
+one-off model override is accepted only from the computer the engine runs on. In
+tests with a model-played `caller:`, the caller still uses the engine's configured
+model; the override is for the agent being benchmarked.
+`--format json` adds the per-test results, latency measurements and cost detail.
+A cost ending in `+` is partial: at least one model input or output rate is not
+known. Local models estimate as `$0` before electricity or hardware.
+
+Example output, measured on 2026-11-29 with the `front-desk` template's five
+tests. The model-played caller used `qwen3:0.6b`, the engine's configured model.
+Machine: Ubuntu 22.04 x86-64 VM, 8 Intel Xeon vCPUs, 31 GB RAM, no GPU, Ollama
+0.40.19 in Docker. These are measurements on that machine, not general model
+ratings:
+
+| Model | Tests passed | p50 response | p95 response | Est. cost/call |
+|---|---:|---:|---:|---:|
+| `ollama:qwen3:0.6b` | 0/5 | 132 ms | 316 ms | $0.000000 |
+| `ollama:qwen3:1.7b` | 1/5 | 214 ms | 472 ms | $0.000000 |
+
+These small local models are there to show the range of results and timings;
+they are not a recommendation of models for production calls.
 
 ### Publish a JUnit report
 
@@ -312,7 +351,7 @@ your computer, reads only the export, and never runs code from it.
 | form parameters | form fields (`@sys.number` → number, `@sys.date` → date, custom entities → choices with synonyms, regexp entities → patterns, DTMF → keypad); reprompts carry over |
 | intent routes | transfers the model decides, from the intent's description or up to four English training phrases |
 | condition routes | rules (`$session.params.age >= 18` → `age >= 18`); `$page.params.status = "FINAL"` → otherwise; expressions with functions become transfers for the model (review these) |
-| `sys.no-match-N` handlers | a "no match" transfer after N tries; the default handler's message is what the page says when it doesn't understand |
+| `sys.no-match-*` and `sys.no-input-*` handlers | a "no match" transfer after N tries, or the scripted step's fallback reply when the handler only has a fulfillment; flow handlers apply to the flow's scripted pages unless a page handles the event itself; no-input uses the same mechanism because scripted pages have no separate no-input event |
 | route groups | their routes are added to every flow or page that uses them |
 | route fulfillment | what the agent says while transferring |
 | End Session / End Flow | an End call step (from a page: "Hang up", which ends without another word); End Flow With Human Escalation → "Hand off to a person" |
@@ -333,7 +372,7 @@ your computer, reads only the export, and never runs code from it.
 | data store and file search tools | `knowledge.search` tools on a local knowledge base of the same name |
 
 Not carried over yet, and listed in the report: other event handlers
-(no-input, custom events), webhooks on routes, conditional responses,
+(custom events), webhooks on routes, conditional responses,
 generators, callbacks, guardrails, examples and
 evaluations, and languages other than the default. Values webhooks set
 (`$session.params.x` that no form collects) become context variables, blank or

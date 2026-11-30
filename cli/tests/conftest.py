@@ -64,7 +64,9 @@ class FakeEngine:
         greeting = start["data"].get("greeting", "")
         for k, v in ctx.items():
             greeting = greeting.replace("{{" + k + "}}", str(v))
-        sess = {"id": sid, "definition": definition, "node": start["id"], "ended": False, "ended_by_client": False}
+        sess = {"id": sid, "definition": definition, "node": start["id"], "ended": False, "ended_by_client": False,
+                "model": body.get("model") or "fake:keywords", "replies": 0, "cost_total": 0.0,
+                "usage": {"stt_seconds": 0.0, "llm_in": 0, "llm_out": 0, "llm_cached": 0, "tts_chars": 0}}
         self.chats[sid] = sess
         return self._out(sess, [self._ev("node_transition", node_id=start["id"], node_name=start["data"]["name"]),
                                 self._ev("bot_speech", text=greeting)])
@@ -75,7 +77,10 @@ class FakeEngine:
 
     @staticmethod
     def _out(sess, events):
-        return {"session_id": sess["id"], "events": events, "ended": sess["ended"], "current_step": sess["node"]}
+        cost = {"total": round(sess["cost_total"], 6), "parts": {"model input": sess["cost_total"]},
+                "missing": [], "usage": sess["usage"]}
+        return {"session_id": sess["id"], "events": events, "ended": sess["ended"], "current_step": sess["node"],
+                "cost": cost}
 
     def _reply(self, sess, text):
         definition = sess["definition"]
@@ -101,6 +106,12 @@ class FakeEngine:
                 break
         if "lookup" in said:
             events.append(self._ev("tool_call_started", function_name="find_slots", tool_call_id="u", arguments={}))
+        sess["replies"] += 1
+        sess["usage"]["llm_in"] += 10
+        sess["usage"]["llm_out"] += 5
+        sess["cost_total"] += 0.002 if "expensive" in sess["model"] else 0.0001
+        base = 100 if "fast" in sess["model"] else 300 if "slow" in sess["model"] else 200
+        events.append(self._ev("turn_metrics", response_ms=None, model_ms=base + 20 * sess["replies"]))
         events.append(self._ev("bot_speech", text=f"[{nodes[sess['node']]['data']['name']}] noted: {text}"))
         return self._out(sess, events)
 

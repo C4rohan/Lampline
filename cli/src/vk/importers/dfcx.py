@@ -15,7 +15,7 @@ Dialogflow CX is state-machine first; our engine is LLM-first. The mapping:
     OpenAPI tools        HTTP tools (one per operation)
     webhooks             tool stubs with mock answers (Dialogflow's webhook protocol differs from ours)
 
-Event handlers (no-match, no-input), generators, data stores and other
+Event handlers other than no-match/no-input, generators, data stores and other
 languages aren't carried over yet; the report lists them.
 """
 
@@ -286,11 +286,7 @@ def convert(source, name: str = "") -> tuple[Any, Report]:
         if fname in end_flows:
             pages_of[fname] = []
             continue
-        no_match = next((" ".join(_texts(h.get("triggerFulfillment"), cx.lang)) for h in f["doc"].get("eventHandlers") or []
-                         if str(h.get("event", "")).startswith("sys.no-match")), "")
         flow_data: dict[str, Any] = {"mode": "scripted", "flow": fname, "form": [], "add_global_prompt": True, "allow_interrupt": True}
-        if no_match:
-            flow_data["no_match_say"] = no_match
         if f["doc"].get("description"):
             flow_data["description"] = str(f["doc"]["description"])[:500]
         flow_step[fname] = g.add("agentNode", human(fname).capitalize() if fname != start_flow else "Main menu", flow_data,
@@ -507,6 +503,83 @@ def convert(source, name: str = "") -> tuple[Any, Report]:
     def scripted(sid: str) -> bool:
         return node_of(sid)["data"].get("mode") == "scripted"
 
+    def event_kind(h: dict) -> tuple[str, int | None] | None:
+        m = re.fullmatch(r"sys\.(no-match|no-input)(?:-(default|\d+))?", str(h.get("event", "")))
+        if not m:
+            return None
+        suffix = m.group(2) or ""
+        return m.group(1), int(suffix) if suffix.isdigit() else None
+
+    def carry_event_handlers(sid: str, handlers: list[dict], fname: str, inherited: bool = False) -> list[dict]:
+        """no-match/no-input handlers -> the scripted page's reprompt or a "no match" transfer.
+
+        Lampline's scripted pages have no separate no-input event, so both Dialogflow
+        events use the same reprompt and transfer mechanism here. Flow handlers are
+        inherited by every scripted page in the flow; a page's own handlers win.
+        """
+        if not scripted(sid):
+            return list(handlers)
+        left: list[dict] = []
+        reprompts: list[tuple[dict, str, str]] = []
+        targeted: list[tuple[dict, str, int | None, str, Any, Any]] = []
+        for h in handlers:
+            parsed = event_kind(h)
+            if parsed is None:
+                left.append(h)
+                continue
+            kind, tries = parsed
+            said = " ".join(_texts(h.get("triggerFulfillment"), cx.lang))
+            target_page, target_flow = h.get("targetPage"), h.get("targetFlow") or h.get("targetPlaybook")
+            if target_page or target_flow:
+                targeted.append((h, kind, tries, said, target_page, target_flow))
+            elif said:
+                reprompts.append((h, kind, said))
+            else:
+                left.append(h)
+
+        data = node_of(sid)["data"]
+        if reprompts:
+            chosen = next((x for x in reprompts if x[1] == "no-match"), reprompts[0])
+            text = str(data.get("no_match_say") or "")
+            if not text:
+                text = chosen[2]
+                data["no_match_say"] = text
+            for h, _kind, said in reprompts:
+                if said != text:
+                    left.append(h)
+
+        has_own_no_match = inherited and any(e["source"] == sid and e["data"].get("on") == "no_match" for e in g.edges)
+        for h, kind, tries, said, target_page, target_flow in targeted:
+            if has_own_no_match:
+                continue                         # the page's own targeted handler wins over the flow's
+            special = _special(target_page) if target_page else None
+            dst = None
+            if special == "end":
+                dst = hang_up()
+            elif special == "end_flow":
+                dst = end_step()
+            elif special == "escalate":
+                dst = handoff_step()
+            elif special == "start" and fname:
+                dst = flow_step.get(fname)
+            elif special in ("current", "previous"):
+                pass
+            elif target_page:
+                target = _ref(target_page)
+                dst = page_step.get((fname, target)) or next((v for (f2, pg), v in page_step.items() if pg == target), None)
+            elif target_flow:
+                target = _ref(target_flow)
+                dst = flow_step.get(target) or playbook_step.get(target)
+            if not dst or dst == sid:
+                left.append(h)
+                continue
+            if tries:
+                data["max_attempts"] = min(int(data.get("max_attempts") or tries), tries)
+            what = "no input" if kind == "no-input" else "no match"
+            condition = "When the caller doesn't answer." if kind == "no-input" else "When the caller's answers can't be understood."
+            g.connect(sid, dst, str(h.get("description") or "").strip()[:50] or what, condition, said, on="no_match")
+        return left
+
     for fname, f in cx.flows.items():
         if fname in end_flows:
             continue
@@ -519,8 +592,10 @@ def convert(source, name: str = "") -> tuple[Any, Report]:
                       if "welcome" in _ref(r.get("intent")).lower() else r for r in routes]
             routes = [r for r in routes if not (r.get("condition") == "true" and len(r) == 1)]
         wire(flow_step[fname], routes, fname, f"flow {fname}")
-        if f["doc"].get("eventHandlers"):
-            report.note(f"flow {fname}: {len(f['doc']['eventHandlers'])} event handler(s) (no-match, no-input, …) weren't carried over.")
+        flow_event_handlers = f["doc"].get("eventHandlers") or []
+        flow_handlers = carry_event_handlers(flow_step[fname], flow_event_handlers, fname)
+        if flow_handlers:
+            report.note(f"flow {fname}: {len(flow_handlers)} event handler(s) (no-match, no-input, …) weren't carried over.")
         for doc in pages_of[fname]:
             pname = doc.get("displayName") or "page"
             if node_of(page_step[(fname, pname)])["type"] == "endCall":
@@ -532,27 +607,9 @@ def convert(source, name: str = "") -> tuple[Any, Report]:
             for gname in doc.get("transitionRouteGroups") or []:
                 proutes += groups.get(_ref(gname), [])
             wire(page_step[(fname, pname)], proutes, fname, f"page {pname}")
-            handlers = doc.get("eventHandlers") or []
             sid = page_step[(fname, pname)]
-            for h in list(handlers):                     # what to say when an answer isn't understood
-                if h.get("event") == "sys.no-match-default" and not (h.get("targetPage") or h.get("targetFlow")) and scripted(sid):
-                    said = " ".join(_texts(h.get("triggerFulfillment"), cx.lang))
-                    if said:
-                        node_of(sid)["data"]["no_match_say"] = said
-                        handlers = [x for x in handlers if x is not h]
-            for h in handlers:                           # repeated no-match with somewhere to go: our "no match"
-                m = re.match(r"sys\.no-match(?:-(\d))?", str(h.get("event", "")))
-                target = _ref(h.get("targetPage")) or _ref(h.get("targetFlow"))
-                if m and target and scripted(page_step[(fname, pname)]):
-                    dst = (hang_up() if _special(target) == "end" else handoff_step() if _special(target) == "escalate"
-                           else page_step.get((fname, target)) or flow_step.get(target))
-                    if dst:
-                        if m.group(1):
-                            node_of(page_step[(fname, pname)])["data"]["max_attempts"] = int(m.group(1))
-                        g.connect(page_step[(fname, pname)], dst, str(h.get("description") or "").strip()[:50] or "no match",
-                                  "When the caller's answers can't be understood.",
-                                  " ".join(_texts(h.get("triggerFulfillment"), cx.lang)), on="no_match")
-                        handlers = [x for x in handlers if x is not h]
+            handlers = carry_event_handlers(sid, doc.get("eventHandlers") or [], fname)
+            carry_event_handlers(sid, flow_event_handlers, fname, inherited=True)
             if handlers:
                 report.note(f"page {pname}: {len(handlers)} event handler(s) weren't carried over.")
 
@@ -627,6 +684,8 @@ def convert(source, name: str = "") -> tuple[Any, Report]:
         if len(outs) != 1 or not outs[0]["data"].get("otherwise") or outs[0]["data"].get("transition_speech") or outs[0]["target"] == n["id"]:
             continue
         nxt = outs[0]["target"]
+        if d.get("no_match_say") and by_id[nxt]["type"] == "agentNode" and not by_id[nxt]["data"].get("no_match_say"):
+            by_id[nxt]["data"]["no_match_say"] = d["no_match_say"]     # flow handlers still apply on the page it passed to
         g.edges.remove(outs[0])
         keys = set()
         for e in list(g.edges):

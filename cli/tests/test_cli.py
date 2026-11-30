@@ -314,6 +314,44 @@ def test_repeat_is_bounded_and_one_run_is_unchanged(run, tmp_path):
     assert "runs)" not in out and "1 passed, 0 failed" in out and "flaky" not in out
 
 
+def test_bench_compares_models_by_passes_latency_and_cost(run, tmp_path, engine):
+    folder = make_folder(tmp_path, {
+        "chat": {"name": "two turns", "turns": [{"user": "hello"}, {"user": "parking question"}]},
+    })
+    code, out, err = run("bench", str(folder), "--models", "ollama:fast,openai:expensive-slow")
+    assert code == 0 and not err
+    fast = next(line for line in out.splitlines() if line.startswith("ollama:fast"))
+    slow = next(line for line in out.splitlines() if line.startswith("openai:expensive-slow"))
+    assert "1/1" in fast and "120 ms" in fast and "140 ms" in fast and "$0.0002" in fast
+    assert "1/1" in slow and "320 ms" in slow and "340 ms" in slow and "$0.0040" in slow
+    assert "model response time only" in out
+    assert [body.get("model") for body in engine.started] == ["ollama:fast", "openai:expensive-slow"]
+
+    code, out, _ = run("bench", str(folder), "--models", "ollama:fast,openai:expensive-slow", "--format", "json")
+    assert code == 0
+    payload = json.loads(out)
+    assert payload["scope"] == "text chat: model response time only"
+    rows = {row["model"]: row for row in payload["models"]}
+    assert rows["ollama:fast"]["passed"] == 1 and rows["ollama:fast"]["total"] == 1
+    assert (rows["ollama:fast"]["p50_ms"], rows["ollama:fast"]["p95_ms"]) == (120, 140)
+    assert rows["openai:expensive-slow"]["cost_per_call"] == 0.004
+    assert rows["ollama:fast"]["results"][0]["latencies_ms"] == [120, 140]
+
+    code, out, _ = run("bench", str(folder), "--models", "ollama:fast", "--format", "markdown")
+    assert code == 0
+    assert "| Model | Tests passed | p50 response | p95 response | Est. cost/call |" in out
+    assert "| `ollama:fast` | 1/1 | 120 ms | 140 ms | $0.0002 |" in out
+
+
+def test_bench_requires_provider_model_and_tests(run, tmp_path):
+    folder = make_folder(tmp_path, {"chat": {"name": "hello", "turns": [{"user": "hello"}]}})
+    code, _, err = run("bench", str(folder), "--models", "fast")
+    assert code == 1 and "provider:model" in err
+    empty = make_folder(tmp_path, {}, name="empty")
+    code, _, err = run("bench", str(empty), "--models", "ollama:fast")
+    assert code == 1 and "no tests found" in err
+
+
 _MINI = {
     "vk_format": 1,
     "nodes": [
