@@ -54,7 +54,9 @@ def test_list_lint_and_run_tests(server, engine):
                                           "tests": 1}]
     err, out = call(server, "lint_agent", agent="front-desk")
     assert not err and out["errors"] == 0
-    err, out = call(server, "run_tests", agent="front-desk", repeat=2)
+    err, text = call(server, "run_tests", agent="front-desk", jobs=9)
+    assert err and "jobs is 1 to 8" in text
+    err, out = call(server, "run_tests", agent="front-desk", repeat=2, jobs=2)
     assert not err and out["all_passed"] is True
     [r] = out["results"]
     assert r["name"] == "says hello" and r["runs"] == 2 and r["passes"] == 2 and r["transcript"]
