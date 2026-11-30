@@ -150,9 +150,10 @@ endpoint and writes one `tests/<case>.yaml` per converted case: a model-played
 as a top-level `criteria:` list for review. They are not copied into `expect`
 because they are "what must be true afterwards" checks that need model grading;
 `vk test` ignores them, and the import preview says they are not checked. CSV
-and plain-text exports work directly. The command lists the files before
-writing them and asks before replacing existing tests; pass `--yes` to
-overwrite without the question.
+and plain-text exports work directly. `.xlsx` files are zipped spreadsheets
+rather than readable text, so the command refuses them and asks you to save the
+sheet as CSV first. The command lists the files before writing them and asks
+before replacing existing tests; pass `--yes` to overwrite without the question.
 
 Good to know:
 - **Keypad steps (DTMF)** become spoken digits: the Test Caller says "4 4 7 2 1"

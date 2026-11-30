@@ -256,11 +256,9 @@ def cmd_import(args) -> int:
 
 
 def _script_text(path: Path) -> str:
-    """Read a script like the Evals page's File.text(): UTF-8 text, with replacement characters.
-
-    That deliberately covers spreadsheets such as .xlsx without a spreadsheet dependency: their
-    bytes are sent to the engine as text, as they are when the page reads the file.
-    """
+    """Read a script as UTF-8 text, with replacement characters."""
+    if path.suffix.lower() == ".xlsx":
+        raise ValueError(".xlsx files are zipped spreadsheets, not readable text; save it as CSV and import the CSV")
     raw = path.read_bytes()
     if len(raw) > 2_000_000:
         raise ValueError("that file is too big; export the tests you need as text, CSV, XML or JSON")
@@ -905,7 +903,7 @@ def build_parser() -> argparse.ArgumentParser:
     cases = sub.add_parser("cases", help="test cases for agent folders")
     csub = cases.add_subparsers(dest="cases_command", required=True)
     s = csub.add_parser("import", help="turn Hammer, Cyara, spreadsheet or plain-text test scripts into tests/*.yaml")
-    s.add_argument("file", help="the test script (text, CSV, XML, JSON, or .xlsx read as text)")
+    s.add_argument("file", help="the test script (text, CSV, XML or JSON; save .xlsx as CSV first)")
     s.add_argument("--dir", required=True, help="the agent folder whose tests/ receives the cases")
     s.add_argument("--url", "--engine", dest="url", metavar="URL",
                    help="the engine (default: VK_ENGINE_URL or http://localhost:7860)")

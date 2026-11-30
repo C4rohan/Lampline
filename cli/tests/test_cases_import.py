@@ -44,6 +44,21 @@ def test_cases_import_a_small_csv(run, engine, tmp_path):
     assert loaded[0].expect == {}
 
 
+def test_cases_import_refuses_xlsx(run, engine, tmp_path):
+    folder = make_folder(tmp_path)
+    script = tmp_path / "scripts.xlsx"
+    script.write_bytes(b"PK\x03\x04 zipped spreadsheet bytes")
+    engine.converted_cases = CASES
+
+    code, out, err = run("cases", "import", str(script), "--dir", str(folder), "--yes")
+
+    assert code == 1
+    assert out == ""
+    assert "save it as CSV" in err
+    assert not engine.convert_requests
+    assert not (folder / "tests" / "balance-by-phone.yaml").exists()
+
+
 def test_cases_import_a_plain_text_script(run, engine, tmp_path):
     folder = make_folder(tmp_path)
     script = tmp_path / "hammer-script.txt"
