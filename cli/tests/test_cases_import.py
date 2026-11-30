@@ -37,6 +37,9 @@ def test_cases_import_a_small_csv(run, engine, tmp_path):
         },
         "expect": {"says": CASES[0]["criteria"]},
     }
+    from vk import scenario
+    loaded = scenario.load(folder)
+    assert loaded[0].caller["goal"] == "hear the account balance"
 
 
 def test_cases_import_a_plain_text_script(run, engine, tmp_path):
