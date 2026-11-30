@@ -404,6 +404,7 @@ pipx install lampline               # installs the `vk` command (from a clone: p
 vk templates install front-desk     # start from a ready-made agent
 vk lint agents/front-desk           # graph checks + a scan for real-looking patient data
 vk test agents/front-desk           # runs tests/*.yaml conversations on the engine
+vk bench agents/front-desk --models ollama:qwen3:4b,claude:claude-haiku-5-5
 vk import dfcx export.zip           # bring an agent over from Dialogflow CX or CX Agent Studio
 vk skills install --target claude   # the four coding-agent skills (or install the Claude Code plugin, above)
 ```
