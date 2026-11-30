@@ -2,7 +2,7 @@
 
 import pytest
 
-from vpengine.services import LLM_PROVIDERS, SPEC_BY_NAME, Config, ConfigError, make_llm
+from vpengine.services import LLM_PROVIDERS, SPEC_BY_NAME, Config, ConfigError, make_llm, model_override_config
 from vpengine.settings import SettingsStore, check, public_view
 
 KEYS = {"ANTHROPIC_API_KEY": "sk-ant-test", "OPENAI_API_KEY": "sk-test", "GEMINI_API_KEY": "g-test",
@@ -50,6 +50,23 @@ def test_bad_addresses_are_refused():
         Config.load({"VPE_LLM": "ollama", "OLLAMA_BASE_URL": "localhost:11434"})
     with pytest.raises(ConfigError, match="Endpoint"):
         Config.load({"AZURE_OPENAI_ENDPOINT": "my-resource"})
+
+
+def test_model_override_keeps_base_url_for_the_same_provider():
+    cfg = Config(llm="openai", model="saved-model", base_url="http://localhost:1234/v1", openai_key="sk-test")
+    override = model_override_config(cfg, "openai:gpt-4o-mini")
+    assert override.llm == "openai" and override.model == "gpt-4o-mini"
+    assert override.base_url == "http://localhost:1234/v1"
+    assert cfg.model == "saved-model"
+
+
+def test_model_override_clears_base_url_when_the_provider_changes():
+    cfg = Config(llm="ollama", model="qwen3:4b", base_url="http://localhost:1234/v1",
+                 openai_key="sk-test", ollama_url="http://ollama:11434/v1")
+    override = model_override_config(cfg, "openai:gpt-4o-mini")
+    assert override.llm == "openai" and override.model == "gpt-4o-mini"
+    assert override.base_url == ""
+    assert override.openai_key == "sk-test" and override.ollama_url == "http://ollama:11434/v1"
 
 
 def test_switching_provider_drops_the_old_model(tmp_path):

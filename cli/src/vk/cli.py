@@ -3,6 +3,7 @@
     vk lint agents/front-desk [--format json] [--strict]
     vk graph agents/front-desk
     vk test agents/front-desk [-k reschedule] [--url http://localhost:7860]   # tests/*.yaml through the engine's text chat
+    vk bench agents/front-desk --models ollama:qwen3:4b,claude:claude-haiku-5-5  # compare models
     vk templates list | vk templates install front-desk [--dir agents/x]
     vk import dfcx|ces EXPORT [--dir agents/x]          # Dialogflow CX or CX Agent Studio export -> folder
     vk export dfcx|ces agents/front-desk [--out x.zip]  # folder -> an import for those platforms
@@ -545,6 +546,138 @@ def _test_targets(args, agent, folder: Path, scenarios, url: str, targets: list[
     return _code(args, [r for rs in by_target.values() for r in rs])
 
 
+# --- bench -------------------------------------------------------------------
+
+def _bench_models(value: str) -> list[str]:
+    models = []
+    for raw in (value or "").split(","):
+        spec = raw.strip()
+        if not spec:
+            continue
+        provider, sep, model = spec.partition(":")
+        if not sep or not provider.strip() or not model.strip() or any(c.isspace() for c in provider):
+            raise ValueError(f"{spec!r} is not provider:model")
+        if spec not in models:
+            models.append(spec)
+    return models
+
+
+def _percentile_ms(values: list[int], pct: int) -> int | None:
+    vals = sorted(v for v in values if isinstance(v, (int, float)))
+    if not vals:
+        return None
+    import math
+    return int(round(vals[max(1, math.ceil(pct / 100 * len(vals))) - 1]))
+
+
+def _bench_row(model: str, results: list[scenario.Result]) -> dict:
+    latencies = [ms for r in results for ms in r.transcript.latencies]
+    costs, missing = [], set()
+    for r in results:
+        cost = r.transcript.cost or {}
+        total = cost.get("total")
+        if isinstance(total, (int, float)):
+            costs.append(float(total))
+        missing.update(str(m) for m in cost.get("missing") or [])
+    return {
+        "model": model,
+        "passed": sum(r.passed for r in results),
+        "total": len(results),
+        "p50_ms": _percentile_ms(latencies, 50),
+        "p95_ms": _percentile_ms(latencies, 95),
+        "cost_per_call": round(sum(costs) / len(costs), 6) if costs else None,
+        "cost_missing": sorted(missing),
+        "results": [r.as_dict() for r in results],
+    }
+
+
+def _fmt_ms(value: int | None) -> str:
+    if value is None:
+        return "—"
+    return f"{value / 1000:.1f} s" if value >= 1000 else f"{value} ms"
+
+
+def _fmt_cost(row: dict) -> str:
+    cost = row.get("cost_per_call")
+    if cost is None:
+        return "—"
+    suffix = "+" if row.get("cost_missing") else ""
+    return f"${cost:.4f}{suffix}" if cost >= 0.00005 else f"${cost:.6f}{suffix}"
+
+
+def _bench_markdown(rows: list[dict]) -> str:
+    lines = [
+        "| Model | Tests passed | p50 response | p95 response | Est. cost/call |",
+        "|---|---:|---:|---:|---:|",
+    ]
+    for row in rows:
+        model = row["model"].replace("|", "\\|")
+        lines.append(f"| `{model}` | {row['passed']}/{row['total']} | {_fmt_ms(row['p50_ms'])} | "
+                     f"{_fmt_ms(row['p95_ms'])} | {_fmt_cost(row)} |")
+    lines.append("\nText chat: model response time only; cost estimates exclude speech and phone time.")
+    return "\n".join(lines)
+
+
+def _bench_text(rows: list[dict]) -> str:
+    width = max([len(r["model"]) for r in rows] + [5])
+    lines = [f"{'model':<{width}}  tests   p50      p95      est cost/call",
+             f"{'-' * width}  -----   -------  -------  -------------"]
+    for row in rows:
+        lines.append(f"{row['model']:<{width}}  {row['passed']}/{row['total']:<5} {_fmt_ms(row['p50_ms']):<8} "
+                     f"{_fmt_ms(row['p95_ms']):<8} {_fmt_cost(row)}")
+    lines.append("\ntext chat: model response time only; cost estimates exclude speech and phone time")
+    return "\n".join(lines)
+
+
+def cmd_bench(args) -> int:
+    folder = Path(args.dir)
+    agent = _load_folder(folder)
+    try:
+        scenarios = scenario.load(folder)
+    except scenario.TestFileError as exc:
+        _err(f"error: {exc}")
+        return 1
+    if not scenarios:
+        _err(f"no tests found in {folder}/tests/*.yaml")
+        return 1
+    try:
+        models = _bench_models(args.models)
+    except ValueError as exc:
+        _err(f"error: {exc}; use --models provider:model[,provider:model...], like ollama:qwen3:4b,claude:claude-haiku-5-5")
+        return 1
+    if not models:
+        _err("error: --models needs at least one provider:model")
+        return 1
+    findings = lint(agent, folder)
+    if has_errors(findings):
+        _print_findings([f for f in findings if f.severity == "error"], "text")
+        _err("\nnot benching: fix the lint errors above")
+        return 1
+
+    url = (args.url or os.environ.get("VK_ENGINE_URL") or "http://localhost:7860").rstrip("/")
+    key = os.environ.get("VK_ENGINE_KEY") or None
+    transport = getattr(args, "_transport", None)
+    rows = []
+    for model in models:
+        with EngineClient(url, agent, key, live_tools=args.live_tools, transport=transport, model=model) as client:
+            try:
+                client.health()
+            except ApiError as exc:
+                _err(f"error: {exc.message}")
+                return 1
+            results = [_run_repeated(client, sc, agent.context_variables, 1, model) for sc in scenarios]
+            rows.append(_bench_row(model, results))
+
+    if args.format == "json":
+        payload = {"agent": agent.name, "scope": "text chat: model response time only", "models": rows}
+        _out(json.dumps(payload, indent=2, ensure_ascii=False))
+    elif args.format == "markdown":
+        _out(_bench_markdown(rows))
+    else:
+        _out(_bench_text(rows))
+    return 0
+
+
 # --- parser ----------------------------------------------------------------------
 
 def build_parser() -> argparse.ArgumentParser:
@@ -562,6 +695,17 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("graph", help="print an agent folder as a Mermaid flowchart")
     s.add_argument("dir")
     s.set_defaults(func=cmd_graph)
+
+    s = sub.add_parser("bench", help="compare models by pass count, response time and estimated cost")
+    s.add_argument("dir")
+    s.add_argument("--models", required=True, metavar="LIST",
+                   help="comma-separated provider:model list, like ollama:qwen3:4b,claude:claude-haiku-5-5")
+    s.add_argument("--url", "--engine", dest="url", metavar="URL",
+                   help="the engine (default: VK_ENGINE_URL or http://localhost:7860)")
+    s.add_argument("--format", choices=["text", "json", "markdown"], default="text")
+    s.add_argument("--live-tools", action="store_true",
+                   help="call tools' real services instead of their mock responses")
+    s.set_defaults(func=cmd_bench)
 
     s = sub.add_parser("test", help="run the folder's tests/*.yaml conversations on the engine")
     s.add_argument("dir")

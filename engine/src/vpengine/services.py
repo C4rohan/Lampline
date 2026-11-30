@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import os
 import re
-from dataclasses import dataclass, field, fields
+from dataclasses import dataclass, field, fields, replace
 from typing import Any, AsyncGenerator
 
 from pipecat.services.llm_service import LLMService
@@ -127,6 +127,31 @@ LLM_BY_NAME = {p.name: p for p in LLM_PROVIDERS}
 def default_model(llm: str) -> str:
     p = LLM_BY_NAME.get(llm)
     return p.model if p else ""
+
+
+MODEL_ALIASES = {"claude": "anthropic", "gemini": "google"}
+
+
+def parse_model_spec(value: str) -> tuple[str, str]:
+    """Parse provider:model for a one-off override; returns the canonical provider and model name."""
+    raw = (value or "").strip()
+    provider, sep, model = raw.partition(":")
+    provider = MODEL_ALIASES.get(provider.strip().lower(), provider.strip().lower())
+    model = model.strip()
+    if not sep or not provider or not model:
+        raise ConfigError("model must be provider:model, like ollama:qwen3:4b or anthropic:claude-haiku-5-5")
+    if provider not in LLM_BY_NAME:
+        raise ConfigError(f"unknown model provider {provider!r} (have: {', '.join(sorted(LLM_BY_NAME))}; claude is anthropic)")
+    if len(model) > 200:
+        raise ConfigError("model names are at most 200 characters")
+    return provider, model
+
+
+def model_override_config(cfg: "Config", value: str) -> "Config":
+    """Config for one provider:model override, without a stale OpenAI-compatible endpoint."""
+    provider, model = parse_model_spec(value)
+    base_url = cfg.base_url if provider == cfg.llm else ""
+    return replace(cfg, llm=provider, model=model, base_url=base_url)
 
 
 # Every setting, the environment variable it can come from, and how the UI labels it.
