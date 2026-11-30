@@ -26,6 +26,7 @@ import os
 import re
 import shutil
 import subprocess
+import threading
 import uuid
 from typing import Any
 
@@ -79,6 +80,7 @@ class _GoogleClient:
         self._http = httpx.Client(timeout=timeout, transport=transport,
                                   headers={"Authorization": f"Bearer {token}", "Accept": "application/json"})
         self._sessions: dict[str, dict] = {}
+        self._sessions_lock = threading.Lock()
 
     def close(self) -> None:
         self._http.close()
@@ -107,12 +109,17 @@ class _GoogleClient:
             raise ApiError(0, "a model-played caller needs the Lampline engine for its model: pass --url too")
         return self.engine.caller_line(persona, goal, transcript, **kw)
 
+    def _session(self, run_id: str) -> dict:
+        with self._sessions_lock:
+            return self._sessions[run_id]
+
     def end_chat(self, run_id: str) -> dict:
-        self._sessions.pop(run_id, None)       # Google sessions simply expire
+        with self._sessions_lock:
+            self._sessions.pop(run_id, None)       # Google sessions simply expire
         return {"ok": True}
 
     def _shape(self, run_id: str, events: list[dict], user_text: str | None, ended: bool) -> dict:
-        s = self._sessions[run_id]
+        s = self._session(run_id)
         s["n"] += 1
         return {"run_id": run_id, "is_completed": ended,
                 "session_data": {"turns": [_turn(run_id, s["n"], events, user_text)],
@@ -120,7 +127,8 @@ class _GoogleClient:
 
     def start_chat(self, *, initial_context: dict | None = None, name: str | None = None, timeout: float = 60.0) -> dict:
         run_id = "vk-" + uuid.uuid4().hex[:20]
-        self._sessions[run_id] = {"n": 0, "context": dict(initial_context or {}), "first": True, "where": None}
+        with self._sessions_lock:
+            self._sessions[run_id] = {"n": 0, "context": dict(initial_context or {}), "first": True, "where": None}
         return self._shape(run_id, [], None, False)     # the caller speaks first
 
 
@@ -140,7 +148,7 @@ class DialogflowCX(_GoogleClient):
         self.language = language
 
     def send_chat(self, run_id: str, text: str, *, timeout: float = 60.0) -> dict:
-        s = self._sessions[run_id]
+        s = self._session(run_id)
         body: dict[str, Any] = {"queryInput": {"text": {"text": text}, "languageCode": self.language}}
         if s["first"] and s["context"]:
             body["queryParams"] = {"parameters": s["context"]}
@@ -208,7 +216,7 @@ class CXAgentStudio(_GoogleClient):
         self.deployment = f"{app}/deployments/{deployment}" if deployment else ""
 
     def send_chat(self, run_id: str, text: str, *, timeout: float = 60.0) -> dict:
-        s = self._sessions[run_id]
+        s = self._session(run_id)
         session = f"{self.resource}/sessions/{run_id}"
         inputs: list[dict] = []
         if s["first"] and s["context"]:
