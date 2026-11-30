@@ -510,11 +510,12 @@ def convert(source, name: str = "") -> tuple[Any, Report]:
         suffix = m.group(2) or ""
         return m.group(1), int(suffix) if suffix.isdigit() else None
 
-    def carry_event_handlers(sid: str, handlers: list[dict], fname: str) -> list[dict]:
+    def carry_event_handlers(sid: str, handlers: list[dict], fname: str, inherited: bool = False) -> list[dict]:
         """no-match/no-input handlers -> the scripted page's reprompt or a "no match" transfer.
 
         Lampline's scripted pages have no separate no-input event, so both Dialogflow
-        events use the same reprompt and transfer mechanism here.
+        events use the same reprompt and transfer mechanism here. Flow handlers are
+        inherited by every scripted page in the flow; a page's own handlers win.
         """
         if not scripted(sid):
             return list(handlers)
@@ -547,7 +548,10 @@ def convert(source, name: str = "") -> tuple[Any, Report]:
                 if said != text:
                     left.append(h)
 
+        has_own_no_match = inherited and any(e["source"] == sid and e["data"].get("on") == "no_match" for e in g.edges)
         for h, kind, tries, said, target_page, target_flow in targeted:
+            if has_own_no_match:
+                continue                         # the page's own targeted handler wins over the flow's
             special = _special(target_page) if target_page else None
             dst = None
             if special == "end":
@@ -588,7 +592,8 @@ def convert(source, name: str = "") -> tuple[Any, Report]:
                       if "welcome" in _ref(r.get("intent")).lower() else r for r in routes]
             routes = [r for r in routes if not (r.get("condition") == "true" and len(r) == 1)]
         wire(flow_step[fname], routes, fname, f"flow {fname}")
-        flow_handlers = carry_event_handlers(flow_step[fname], f["doc"].get("eventHandlers") or [], fname)
+        flow_event_handlers = f["doc"].get("eventHandlers") or []
+        flow_handlers = carry_event_handlers(flow_step[fname], flow_event_handlers, fname)
         if flow_handlers:
             report.note(f"flow {fname}: {len(flow_handlers)} event handler(s) (no-match, no-input, …) weren't carried over.")
         for doc in pages_of[fname]:
@@ -604,6 +609,7 @@ def convert(source, name: str = "") -> tuple[Any, Report]:
             wire(page_step[(fname, pname)], proutes, fname, f"page {pname}")
             sid = page_step[(fname, pname)]
             handlers = carry_event_handlers(sid, doc.get("eventHandlers") or [], fname)
+            carry_event_handlers(sid, flow_event_handlers, fname, inherited=True)
             if handlers:
                 report.note(f"page {pname}: {len(handlers)} event handler(s) weren't carried over.")
 
