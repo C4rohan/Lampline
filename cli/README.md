@@ -312,7 +312,7 @@ your computer, reads only the export, and never runs code from it.
 | form parameters | form fields (`@sys.number` → number, `@sys.date` → date, custom entities → choices with synonyms, regexp entities → patterns, DTMF → keypad); reprompts carry over |
 | intent routes | transfers the model decides, from the intent's description or up to four English training phrases |
 | condition routes | rules (`$session.params.age >= 18` → `age >= 18`); `$page.params.status = "FINAL"` → otherwise; expressions with functions become transfers for the model (review these) |
-| `sys.no-match-N` handlers | a "no match" transfer after N tries; the default handler's message is what the page says when it doesn't understand |
+| `sys.no-match-*` and `sys.no-input-*` handlers | a "no match" transfer after N tries, or the scripted step's fallback reply when the handler only has a fulfillment; flow handlers apply to the flow's scripted pages unless a page handles the event itself; no-input uses the same mechanism because scripted pages have no separate no-input event |
 | route groups | their routes are added to every flow or page that uses them |
 | route fulfillment | what the agent says while transferring |
 | End Session / End Flow | an End call step (from a page: "Hang up", which ends without another word); End Flow With Human Escalation → "Hand off to a person" |
@@ -333,7 +333,7 @@ your computer, reads only the export, and never runs code from it.
 | data store and file search tools | `knowledge.search` tools on a local knowledge base of the same name |
 
 Not carried over yet, and listed in the report: other event handlers
-(no-input, custom events), webhooks on routes, conditional responses,
+(custom events), webhooks on routes, conditional responses,
 generators, callbacks, guardrails, examples and
 evaluations, and languages other than the default. Values webhooks set
 (`$session.params.x` that no form collects) become context variables, blank or
