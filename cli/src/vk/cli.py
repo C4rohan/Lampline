@@ -7,6 +7,7 @@
     vk templates list | vk templates install front-desk [--dir agents/x]
     vk import dfcx|ces EXPORT [--dir agents/x]          # Dialogflow CX or CX Agent Studio export -> folder
     vk export dfcx|ces agents/front-desk [--out x.zip]  # folder -> an import for those platforms
+    vk cases import scripts.csv --dir agents/front-desk # test scripts -> tests/*.yaml, through the engine
     vk skills install [--target claude|agents|gemini]
 
 Agents are folders (agent.yaml + prompts/*.md); the engine runs them as they are on disk.
@@ -249,6 +250,123 @@ def cmd_import(args) -> int:
     _out(f"{len(report.notes)} thing(s) to review in {dest}/import-report.md; lint: {errors} error(s), {len(findings) - errors} warning(s)")
     _out(f"next: read the report, `vk lint {dest}`, then test it with synthetic data")
     return 0 if not errors else 1
+
+
+# --- cases import ----------------------------------------------------------------
+
+
+def _script_text(path: Path) -> str:
+    """Read a script as UTF-8 text, with replacement characters."""
+    if path.suffix.lower() == ".xlsx":
+        raise ValueError(".xlsx files are zipped spreadsheets, not readable text; save it as CSV and import the CSV")
+    raw = path.read_bytes()
+    if len(raw) > 2_000_000:
+        raise ValueError("that file is too big; export the tests you need as text, CSV, XML or JSON")
+    text = raw.decode("utf-8-sig", errors="replace")
+    if not text.strip():
+        raise ValueError("the script is empty")
+    return text
+
+
+def _case_scenario(case: dict, index: int) -> dict:
+    name = str(case.get("name") or "").strip()
+    persona = str(case.get("persona") or "").strip()
+    goal = str(case.get("goal") or "").strip()
+    if not name or not persona or not goal:
+        raise ValueError(f"converted case {index} needs a name, persona and goal")
+    criteria = [str(x).strip() for x in (case.get("criteria") or []) if str(x).strip()]
+    doc = {"name": name, "caller": {"persona": persona, "goal": goal}}
+    if criteria:
+        doc["criteria"] = criteria
+    return doc
+
+
+def _case_files(cases: list[dict], folder: Path) -> list[tuple[Path, dict, dict]]:
+    files = []
+    used = set()
+    for index, case in enumerate(cases, 1):
+        if not isinstance(case, dict):
+            raise ValueError(f"converted case {index} isn't an object")
+        doc = _case_scenario(case, index)
+        base = agentfs.slugify(doc["name"], fallback=f"case-{index}")
+        slug, n = base, 2
+        while slug in used:
+            slug = f"{base}-{n}"
+            n += 1
+        used.add(slug)
+        files.append((folder / "tests" / f"{slug}.yaml", doc, case))
+    return files
+
+
+def _confirm_overwrite(count: int) -> bool:
+    _out(f"overwrite {count} existing test file{'s' if count != 1 else ''}? [y/N]")
+    try:
+        answer = input()
+    except EOFError:
+        return False
+    return answer.strip().lower() in ("y", "yes")
+
+
+def cmd_cases_import(args) -> int:
+    import yaml
+
+    src = Path(args.file)
+    if not src.is_file():
+        _err(f"{src} doesn't exist")
+        return 1
+    folder = Path(args.dir)
+    try:
+        text = _script_text(src)
+        agent = _load_folder(folder)
+    except (OSError, ValueError, agentfs.FolderError) as exc:
+        _err(f"error: {exc}")
+        return 1
+
+    url = (args.url or os.environ.get("VK_ENGINE_URL") or "http://localhost:7860").rstrip("/")
+    key = os.environ.get("VK_ENGINE_KEY") or None
+    with EngineClient(url, agent, key, transport=getattr(args, "_transport", None)) as client:
+        try:
+            cases = client.convert_cases(text, src.name)
+        except ApiError as exc:
+            _err(f"error: {exc.message}")
+            return 1
+    if not cases:
+        _err("error: the engine returned no test cases")
+        return 1
+    try:
+        files = _case_files(cases, folder)
+    except ValueError as exc:
+        _err(f"error: {exc}")
+        return 1
+
+    _out(f"will write {len(files)} test file{'s' if len(files) != 1 else ''} in {folder / 'tests'}:")
+    for path, doc, case in files:
+        rel = path.relative_to(folder)
+        checks = len(doc.get("criteria") or [])
+        exists = " (exists)" if path.exists() else ""
+        _out(f"  {rel}: {doc['name']}{exists}")
+        _out(f"    goal: {doc['caller']['goal']}; criteria: {checks} check{'s' if checks != 1 else ''} "
+             "(criteria are not checked by vk test)")
+        if str(case.get("notes") or "").strip():
+            _out(f"    note: {str(case['notes']).strip()}")
+
+    existing = [path for path, _, _ in files if path.exists()]
+    overwrite = args.yes or (not existing) or _confirm_overwrite(len(existing))
+    tests = folder / "tests"
+    tests.mkdir(exist_ok=True)
+    written = skipped = 0
+    for path, doc, _ in files:
+        rel = path.relative_to(folder)
+        if path.exists() and not overwrite:
+            _out(f"kept existing {rel}")
+            skipped += 1
+            continue
+        path.write_text(yaml.safe_dump(doc, sort_keys=False, allow_unicode=True, width=100), encoding="utf-8")
+        _out(f"wrote {rel}")
+        written += 1
+    _out(f"imported {written} test case{'s' if written != 1 else ''}" +
+         (f", kept {skipped} existing" if skipped else ""))
+    return 0
 
 
 def cmd_export(args) -> int:
@@ -781,6 +899,16 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--name", help="name for the new agent")
     s.add_argument("--force", action="store_true", help="overwrite a non-empty folder")
     s.set_defaults(func=cmd_import)
+
+    cases = sub.add_parser("cases", help="test cases for agent folders")
+    csub = cases.add_subparsers(dest="cases_command", required=True)
+    s = csub.add_parser("import", help="turn Hammer, Cyara, spreadsheet or plain-text test scripts into tests/*.yaml")
+    s.add_argument("file", help="the test script (text, CSV, XML or JSON; save .xlsx as CSV first)")
+    s.add_argument("--dir", required=True, help="the agent folder whose tests/ receives the cases")
+    s.add_argument("--url", "--engine", dest="url", metavar="URL",
+                   help="the engine (default: VK_ENGINE_URL or http://localhost:7860)")
+    s.add_argument("--yes", action="store_true", help="overwrite existing test files without asking")
+    s.set_defaults(func=cmd_cases_import)
 
     s = sub.add_parser("export", help="write an agent folder as a Dialogflow CX or CX Agent Studio import (offline)")
     s.add_argument("target", choices=["dfcx", "ces"], help="dfcx = Dialogflow CX JSON package (playbooks), ces = CX Agent Studio app")

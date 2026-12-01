@@ -36,6 +36,9 @@ persona's text. Anything else is used as written, like the example above.
 The caller is different every run, so keep expectations to what any good
 conversation must do, and run it a few times when you change the agent.
 
+Imported eval scripts can keep model-graded review notes as a top-level
+`criteria:` list. The runner ignores that list: only `expect` is checked.
+
 Text chat runs the folder as it is on disk, with the model configured in the
 engine, so a test exercises exactly what a call would. Results depend on the
 model: keep expectations about behaviour (where it goes, what it must or must not

@@ -138,6 +138,23 @@ document? Bring them in instead of typing each one.
 5. Press **Use** on a case to fill in the eval, check the number, and **Start
    eval**. The run is linked to its case.
 
+The same conversion is available as files for `vk test`:
+
+```bash
+vk cases import scripts.csv --dir agents/front-desk
+```
+
+`vk cases import` sends the script text to the engine's existing conversion
+endpoint and writes one `tests/<case>.yaml` per converted case: a model-played
+`caller:` with the persona and goal. Converted eval criteria stay in the file
+as a top-level `criteria:` list for review. They are not copied into `expect`
+because they are "what must be true afterwards" checks that need model grading;
+`vk test` ignores them, and the import preview says they are not checked. CSV
+and plain-text exports work directly. `.xlsx` files are zipped spreadsheets
+rather than readable text, so the command refuses them and asks you to save the
+sheet as CSV first. The command lists the files before writing them and asks
+before replacing existing tests; pass `--yes` to overwrite without the question.
+
 Good to know:
 - **Keypad steps (DTMF)** become spoken digits: the Test Caller says "4 4 7 2 1"
   where the script pressed keys. That works for menus that accept speech; a

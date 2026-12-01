@@ -28,6 +28,8 @@ class FakeEngine:
         self.started: list[dict] = []
         self.caller_script: list[str] = []      # what the "model" caller says, in order; then it's done
         self.caller_asks: list[dict] = []
+        self.convert_requests: list[dict] = []
+        self.converted_cases: list[dict] = []
         self.reply_delays: dict[str, float] = {}
         self.active_replies = 0
         self.max_active_replies = 0
@@ -44,6 +46,9 @@ class FakeEngine:
         body = json.loads(request.content) if request.content else {}
         if request.method == "GET" and path == "/health":
             return httpx.Response(200, json={"ok": True, "config": {"llm": "fake", "model": "keywords"}})
+        if request.method == "POST" and path == "/evals/cases/convert":
+            self.convert_requests.append(body)
+            return httpx.Response(200, json={"cases": self.converted_cases})
         if request.method == "POST" and path == "/tests/caller":
             with self._lock:
                 self.caller_asks.append(body)

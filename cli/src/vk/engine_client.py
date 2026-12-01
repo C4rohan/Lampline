@@ -94,5 +94,13 @@ class EngineClient:
         return self._request("POST", "/tests/caller", json={"persona": persona, "goal": goal, "transcript": transcript},
                              timeout=timeout)
 
+    def convert_cases(self, text: str, filename: str = "", *, timeout: float = 180.0) -> list[dict]:
+        """Test cases the engine's model reads out of a test script."""
+        reply = self._request("POST", "/evals/cases/convert", json={"text": text, "filename": filename}, timeout=timeout)
+        cases = reply.get("cases")
+        if not isinstance(cases, list):
+            raise ApiError(0, "the engine returned no test cases")
+        return cases
+
     def end_chat(self, run_id: str) -> dict:
         return self._request("POST", f"/chat/sessions/{run_id}/end", json={})
