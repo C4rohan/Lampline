@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import json
 import re
+import threading
+import time
 from pathlib import Path
 
 import httpx
@@ -26,9 +28,17 @@ class FakeEngine:
         self.started: list[dict] = []
         self.caller_script: list[str] = []      # what the "model" caller says, in order; then it's done
         self.caller_asks: list[dict] = []
+        self.convert_requests: list[dict] = []
+        self.converted_cases: list[dict] = []
+        self.reply_delays: dict[str, float] = {}
+        self.active_replies = 0
+        self.max_active_replies = 0
+        self._next_session = 0
+        self._lock = threading.Lock()
 
     def handler(self, request: httpx.Request) -> httpx.Response:
-        self.requests.append((request.method, request.url.path))
+        with self._lock:
+            self.requests.append((request.method, request.url.path))
         if request.headers.get("X-API-Key") != API_KEY:
             return httpx.Response(401, json={"detail": "missing or wrong API key"})
         path = request.url.path.removeprefix("/v1")
@@ -36,28 +46,43 @@ class FakeEngine:
         body = json.loads(request.content) if request.content else {}
         if request.method == "GET" and path == "/health":
             return httpx.Response(200, json={"ok": True, "config": {"llm": "fake", "model": "keywords"}})
+        if request.method == "POST" and path == "/evals/cases/convert":
+            self.convert_requests.append(body)
+            return httpx.Response(200, json={"cases": self.converted_cases})
         if request.method == "POST" and path == "/tests/caller":
-            self.caller_asks.append(body)
-            line = self.caller_script.pop(0) if self.caller_script else None
+            with self._lock:
+                self.caller_asks.append(body)
+                line = self.caller_script.pop(0) if self.caller_script else None
             return httpx.Response(200, json={"line": line, "done": line is None})
         if request.method == "POST" and path == "/chat/sessions":
             return httpx.Response(200, json=self._start(body))
         if parts[:2] == ["chat", "sessions"] and len(parts) == 4:
-            sess = self.chats.get(parts[2])
+            with self._lock:
+                sess = self.chats.get(parts[2])
             if sess is None:
                 return httpx.Response(404, json={"detail": "no such session"})
             if parts[3] == "messages":
                 if sess["ended"]:
                     return httpx.Response(409, json={"detail": "the conversation has ended"})
-                return httpx.Response(200, json=self._reply(sess, body["text"]))
+                with self._lock:
+                    self.active_replies += 1
+                    self.max_active_replies = max(self.max_active_replies, self.active_replies)
+                try:
+                    reply = self._reply(sess, body["text"])
+                finally:
+                    with self._lock:
+                        self.active_replies -= 1
+                return httpx.Response(200, json=reply)
             if parts[3] == "end":
                 sess["ended"] = sess["ended_by_client"] = True
                 return httpx.Response(200, json={"ok": True})
         return httpx.Response(404, json={"detail": f"no route {request.method} {path}"})
 
     def _start(self, body):
-        self.started.append(body)
-        sid = f"s{len(self.chats) + 1}"
+        with self._lock:
+            self.started.append(body)
+            self._next_session += 1
+            sid = f"s{self._next_session}"
         definition = body["definition"]
         start = next(n for n in definition["nodes"] if n["type"] == "startCall")
         ctx = {**(body.get("context_variables") or {}), **(body.get("context") or {})}
@@ -67,7 +92,8 @@ class FakeEngine:
         sess = {"id": sid, "definition": definition, "node": start["id"], "ended": False, "ended_by_client": False,
                 "model": body.get("model") or "fake:keywords", "replies": 0, "cost_total": 0.0,
                 "usage": {"stt_seconds": 0.0, "llm_in": 0, "llm_out": 0, "llm_cached": 0, "tts_chars": 0}}
-        self.chats[sid] = sess
+        with self._lock:
+            self.chats[sid] = sess
         return self._out(sess, [self._ev("node_transition", node_id=start["id"], node_name=start["data"]["name"]),
                                 self._ev("bot_speech", text=greeting)])
 
@@ -83,6 +109,9 @@ class FakeEngine:
                 "cost": cost}
 
     def _reply(self, sess, text):
+        delay = next((seconds for fragment, seconds in self.reply_delays.items() if fragment in text), 0.0)
+        if delay:
+            time.sleep(delay)
         definition = sess["definition"]
         nodes = {n["id"]: n for n in definition["nodes"]}
         events, said = [], text.lower()
