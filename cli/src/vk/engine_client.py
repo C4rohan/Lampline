@@ -6,6 +6,7 @@ each chat, so nothing has to be saved or deployed first.
 
 from __future__ import annotations
 
+import threading
 from typing import Any
 
 import httpx
@@ -32,6 +33,7 @@ class EngineClient:
         self._http = httpx.Client(base_url=f"{url.rstrip('/')}/v1", headers=headers, timeout=timeout,
                                   transport=transport)
         self._turns: dict[str, int] = {}
+        self._turns_lock = threading.Lock()
 
     def close(self) -> None:
         self._http.close()
@@ -61,8 +63,9 @@ class EngineClient:
     def _shape(self, reply: dict, user_text: str | None) -> dict:
         """Engine reply -> the transcript shape scenario.run reads."""
         sid = reply["session_id"]
-        n = self._turns.get(sid, 0) + 1
-        self._turns[sid] = n
+        with self._turns_lock:
+            n = self._turns.get(sid, 0) + 1
+            self._turns[sid] = n
         events = [{"type": e.get("type"), "payload": e} for e in reply.get("events") or []
                   if e.get("type") != "user_speech"]
         turn = {"id": f"{sid}-{n}", "status": "completed", "events": events}
@@ -90,6 +93,14 @@ class EngineClient:
         """The next thing a model-played caller says: {line, done}."""
         return self._request("POST", "/tests/caller", json={"persona": persona, "goal": goal, "transcript": transcript},
                              timeout=timeout)
+
+    def convert_cases(self, text: str, filename: str = "", *, timeout: float = 180.0) -> list[dict]:
+        """Test cases the engine's model reads out of a test script."""
+        reply = self._request("POST", "/evals/cases/convert", json={"text": text, "filename": filename}, timeout=timeout)
+        cases = reply.get("cases")
+        if not isinstance(cases, list):
+            raise ApiError(0, "the engine returned no test cases")
+        return cases
 
     def end_chat(self, run_id: str) -> dict:
         return self._request("POST", f"/chat/sessions/{run_id}/end", json={})

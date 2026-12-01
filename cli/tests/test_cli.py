@@ -314,6 +314,52 @@ def test_repeat_is_bounded_and_one_run_is_unchanged(run, tmp_path):
     assert "runs)" not in out and "1 passed, 0 failed" in out and "flaky" not in out
 
 
+def test_jobs_run_in_parallel_and_every_format_stays_in_file_order(run, tmp_path, engine):
+    folder = make_folder(tmp_path, {
+        "a-first": {"name": "first", "turns": [{"user": "slow first"}]},
+        "b-second": {"name": "second", "turns": [{"user": "slow second"}]},
+        "c-third": {"name": "third", "turns": [{"user": "fast third"}]},
+    })
+    engine.reply_delays = {"slow first": 0.25, "slow second": 0.12}
+
+    code, out, err = run("test", str(folder), "--jobs", "3")
+    assert code == 0 and not err
+    assert engine.max_active_replies >= 2       # the earlier tests really overlapped
+    passes = [line for line in out.splitlines() if line.startswith("PASS  ")]
+    assert [line.split()[1] for line in passes] == ["first", "second", "third"]
+
+    code, out, _ = run("test", str(folder), "--jobs", "3", "--format", "json")
+    assert code == 0 and [r["name"] for r in json.loads(out)] == ["first", "second", "third"]
+
+    code, out, _ = run("test", str(folder), "--jobs", "3", "--format", "junit")
+    assert code == 0
+    cases = ElementTree.fromstring(out).findall("./testsuite/testcase")
+    assert [case.attrib["name"] for case in cases] == ["first", "second", "third"]
+
+
+def test_jobs_are_bounded(run, tmp_path):
+    make_folder(tmp_path, {"t": {"name": "t", "turns": [{"user": "hello"}]}})
+    for jobs in ("0", "9"):
+        code, _, err = run("test", "agents/front-desk", "--jobs", jobs)
+        assert code == 1 and "--jobs is 1 to 8" in err
+
+
+def test_engine_capacity_refusal_is_explained(run, tmp_path, monkeypatch):
+    from vk import cli
+    from vk.engine_client import ApiError
+
+    make_folder(tmp_path, {"t": {"name": "t", "turns": [{"user": "hello"}]}})
+
+    def refused(client, sc, context):
+        raise ApiError(429, "20 sessions are already running (VPE_MAX_SESSIONS)")
+
+    monkeypatch.setattr(cli.scenario, "run", refused)
+    code, out, _ = run("test", "agents/front-desk", "--jobs", "2")
+    assert code == 1
+    assert "20 sessions are already running" in out
+    assert "concurrent-session limit was hit" in out and "lower --jobs" in out
+
+
 def test_bench_compares_models_by_passes_latency_and_cost(run, tmp_path, engine):
     folder = make_folder(tmp_path, {
         "chat": {"name": "two turns", "turns": [{"user": "hello"}, {"user": "parking question"}]},
@@ -457,6 +503,17 @@ def test_coverage_aggregates_every_repeated_run(run, tmp_path, monkeypatch):
     # run 1 covers s->m and m->b (x isn't a declared step and breaks b->d); run 2 adds m->d
     assert code == 0 and "coverage: 4 of 4 steps, 3 of 5 routes" in out
     assert "Billing → Done" in out          # b-x-d in run 1 never counted as the b->d route
+
+
+def test_coverage_is_complete_when_tests_run_in_parallel(run, tmp_path):
+    folder = _mini_folder(tmp_path, {
+        "a_billing_then_done": {"name": "billing then done",
+                                "turns": [{"user": "billing"}, {"user": "menu"}, {"user": "done"}]},
+        "b_just_billing": {"name": "billing only", "turns": [{"user": "billing"}, {"user": "finish"}]},
+    })
+    code, out, _ = run("test", str(folder), "--jobs", "2", "--coverage")
+    assert code == 0 and "coverage: 4 of 4 steps, 5 of 5 routes" in out
+    assert "never reached" not in out and "routes not taken" not in out
 
 
 def test_coverage_counts_self_routes_without_changing_reported_steps(run, tmp_path):

@@ -4,6 +4,21 @@ Releases are tagged on `prod` ([docs/BRANCHES.md](docs/BRANCHES.md)).
 
 ## Unreleased (on dev)
 
+## v0.5.6
+
+Four features from @sanketpatel32 in this release, thank you.
+
+### Tests
+- **`vk test --jobs N`** runs up to N test files at once (1 to 8). Output stays in test-file order in text, JSON and JUnit, and a test refused by the engine's concurrent-session limit says to lower `--jobs`. The MCP server's `run_tests` takes `jobs` too (#107, #154).
+- **`vk bench`** runs the same tests against several models and compares tests passed, typical (p50) and slow (p95) model response time, and estimated cost per call, as text, JSON or Markdown. The one-off model override it uses is accepted only from the engine's own computer, and keeps a saved OpenAI-compatible `base_url` only for the same provider (#103, #150).
+- **`vk cases import`** turns test scripts (text, CSV, XML or JSON) into model-played-caller `tests/*.yaml`, through the engine's script converter, previewing the files and asking before it overwrites any. A script's criteria are kept as a `criteria:` list, which `vk test` doesn't check yet. `.xlsx` files are refused with a "save as CSV" message (#100, #155).
+
+### Import
+- **Dialogflow CX flow handlers:** a flow's no-match and no-input event handlers come across, as each scripted page's reprompt or a "no match" route (retry counts such as `sys.no-match-3` become the step's attempts). Every page in the flow inherits them, and a page's own handlers still win; only what can't be converted is listed in `import-report.md` (#111, #149).
+
+### Engine
+- **Pipecat 1.17** (#156), and web app package updates (#157).
+
 ## v0.5.5
 
 ### CI

@@ -7,6 +7,7 @@
     vk templates list | vk templates install front-desk [--dir agents/x]
     vk import dfcx|ces EXPORT [--dir agents/x]          # Dialogflow CX or CX Agent Studio export -> folder
     vk export dfcx|ces agents/front-desk [--out x.zip]  # folder -> an import for those platforms
+    vk cases import scripts.csv --dir agents/front-desk # test scripts -> tests/*.yaml, through the engine
     vk skills install [--target claude|agents|gemini]
 
 Agents are folders (agent.yaml + prompts/*.md); the engine runs them as they are on disk.
@@ -21,6 +22,7 @@ import os
 import re
 import shutil
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from importlib import resources
 from pathlib import Path
 from xml.etree import ElementTree
@@ -250,6 +252,123 @@ def cmd_import(args) -> int:
     return 0 if not errors else 1
 
 
+# --- cases import ----------------------------------------------------------------
+
+
+def _script_text(path: Path) -> str:
+    """Read a script as UTF-8 text, with replacement characters."""
+    if path.suffix.lower() == ".xlsx":
+        raise ValueError(".xlsx files are zipped spreadsheets, not readable text; save it as CSV and import the CSV")
+    raw = path.read_bytes()
+    if len(raw) > 2_000_000:
+        raise ValueError("that file is too big; export the tests you need as text, CSV, XML or JSON")
+    text = raw.decode("utf-8-sig", errors="replace")
+    if not text.strip():
+        raise ValueError("the script is empty")
+    return text
+
+
+def _case_scenario(case: dict, index: int) -> dict:
+    name = str(case.get("name") or "").strip()
+    persona = str(case.get("persona") or "").strip()
+    goal = str(case.get("goal") or "").strip()
+    if not name or not persona or not goal:
+        raise ValueError(f"converted case {index} needs a name, persona and goal")
+    criteria = [str(x).strip() for x in (case.get("criteria") or []) if str(x).strip()]
+    doc = {"name": name, "caller": {"persona": persona, "goal": goal}}
+    if criteria:
+        doc["criteria"] = criteria
+    return doc
+
+
+def _case_files(cases: list[dict], folder: Path) -> list[tuple[Path, dict, dict]]:
+    files = []
+    used = set()
+    for index, case in enumerate(cases, 1):
+        if not isinstance(case, dict):
+            raise ValueError(f"converted case {index} isn't an object")
+        doc = _case_scenario(case, index)
+        base = agentfs.slugify(doc["name"], fallback=f"case-{index}")
+        slug, n = base, 2
+        while slug in used:
+            slug = f"{base}-{n}"
+            n += 1
+        used.add(slug)
+        files.append((folder / "tests" / f"{slug}.yaml", doc, case))
+    return files
+
+
+def _confirm_overwrite(count: int) -> bool:
+    _out(f"overwrite {count} existing test file{'s' if count != 1 else ''}? [y/N]")
+    try:
+        answer = input()
+    except EOFError:
+        return False
+    return answer.strip().lower() in ("y", "yes")
+
+
+def cmd_cases_import(args) -> int:
+    import yaml
+
+    src = Path(args.file)
+    if not src.is_file():
+        _err(f"{src} doesn't exist")
+        return 1
+    folder = Path(args.dir)
+    try:
+        text = _script_text(src)
+        agent = _load_folder(folder)
+    except (OSError, ValueError, agentfs.FolderError) as exc:
+        _err(f"error: {exc}")
+        return 1
+
+    url = (args.url or os.environ.get("VK_ENGINE_URL") or "http://localhost:7860").rstrip("/")
+    key = os.environ.get("VK_ENGINE_KEY") or None
+    with EngineClient(url, agent, key, transport=getattr(args, "_transport", None)) as client:
+        try:
+            cases = client.convert_cases(text, src.name)
+        except ApiError as exc:
+            _err(f"error: {exc.message}")
+            return 1
+    if not cases:
+        _err("error: the engine returned no test cases")
+        return 1
+    try:
+        files = _case_files(cases, folder)
+    except ValueError as exc:
+        _err(f"error: {exc}")
+        return 1
+
+    _out(f"will write {len(files)} test file{'s' if len(files) != 1 else ''} in {folder / 'tests'}:")
+    for path, doc, case in files:
+        rel = path.relative_to(folder)
+        checks = len(doc.get("criteria") or [])
+        exists = " (exists)" if path.exists() else ""
+        _out(f"  {rel}: {doc['name']}{exists}")
+        _out(f"    goal: {doc['caller']['goal']}; criteria: {checks} check{'s' if checks != 1 else ''} "
+             "(criteria are not checked by vk test)")
+        if str(case.get("notes") or "").strip():
+            _out(f"    note: {str(case['notes']).strip()}")
+
+    existing = [path for path, _, _ in files if path.exists()]
+    overwrite = args.yes or (not existing) or _confirm_overwrite(len(existing))
+    tests = folder / "tests"
+    tests.mkdir(exist_ok=True)
+    written = skipped = 0
+    for path, doc, _ in files:
+        rel = path.relative_to(folder)
+        if path.exists() and not overwrite:
+            _out(f"kept existing {rel}")
+            skipped += 1
+            continue
+        path.write_text(yaml.safe_dump(doc, sort_keys=False, allow_unicode=True, width=100), encoding="utf-8")
+        _out(f"wrote {rel}")
+        written += 1
+    _out(f"imported {written} test case{'s' if written != 1 else ''}" +
+         (f", kept {skipped} existing" if skipped else ""))
+    return 0
+
+
 def cmd_export(args) -> int:
     from . import exporters
     from .exporters.common import safe_rel
@@ -305,7 +424,12 @@ def _run_repeated(client, sc, context, repeat: int, label: str, sink: list | Non
         try:
             result = scenario.run(client, sc, context)
         except ApiError as exc:
-            result = scenario.Result(sc, scenario.Transcript(), [f"{label} error: {exc}"], 0.0)
+            message = f"{label} error: {exc}"
+            if exc.status == 429:
+                where = ("the engine's concurrent-session limit" if label == "engine"
+                         else "the target's concurrent-request limit")
+                message += f"; {where} was hit (lower --jobs or wait for active sessions)"
+            result = scenario.Result(sc, scenario.Transcript(), [message], 0.0)
         if sink is not None:
             sink.append(result.transcript)
         results.append(result)
@@ -314,6 +438,28 @@ def _run_repeated(client, sc, context, repeat: int, label: str, sink: list | Non
     shown = next((r for r in results if not r.passed), results[-1])
     return scenario.Result(sc, shown.transcript, shown.failures, sum(r.seconds for r in results),
                            runs=len(results), passes=sum(r.passed for r in results))
+
+
+def _run_in_file_order(client, scenarios, context, repeat: int, label: str, jobs: int, sink: list | None = None):
+    """Run tests concurrently, but yield their results in the test files' order.
+
+    Coverage transcripts are collected per worker and merged by the caller's thread,
+    so no result or coverage list is mutated from several threads.
+    """
+    if jobs == 1:
+        for sc in scenarios:
+            yield _run_repeated(client, sc, context, repeat, label, sink)
+        return
+
+    def one(sc):
+        local_sink = [] if sink is not None else None
+        return _run_repeated(client, sc, context, repeat, label, local_sink), local_sink
+
+    with ThreadPoolExecutor(max_workers=jobs, thread_name_prefix="vk-test") as pool:
+        for result, local_sink in pool.map(one, scenarios):
+            if sink is not None:
+                sink.extend(local_sink or [])
+            yield result
 
 
 def _mark(r: scenario.Result) -> str:
@@ -349,6 +495,9 @@ def cmd_test(args) -> int:
         return 1
     if not 1 <= args.repeat <= 10:
         _err("error: --repeat is 1 to 10")
+        return 1
+    if not 1 <= args.jobs <= 8:
+        _err("error: --jobs is 1 to 8")
         return 1
     url = args.url or os.environ.get("VK_ENGINE_URL") or "http://localhost:7860"
     targets = [t.strip() for t in (args.target or "engine").split(",") if t.strip()]
@@ -468,8 +617,8 @@ def _test_on_engine(args, agent, folder: Path, scenarios, url: str) -> int:
             _out(f"engine {url}: {cfg.get('llm')} {cfg.get('model')}\n")
         transcripts: list | None = [] if args.coverage else None
         results = []
-        for sc in scenarios:
-            result = _run_repeated(c, sc, agent.context_variables, args.repeat, "engine", transcripts)
+        for result in _run_in_file_order(c, scenarios, agent.context_variables, args.repeat, "engine",
+                                         args.jobs, transcripts):
             results.append(result)
             if args.format == "text":
                 _print_result(result, args.verbose)
@@ -517,8 +666,7 @@ def _test_targets(args, agent, folder: Path, scenarios, url: str, targets: list[
             if args.format == "text":
                 _out(f"== {label}\n")
             results = []
-            for sc in scenarios:
-                result = _run_repeated(client, sc, agent.context_variables, args.repeat, target)
+            for result in _run_in_file_order(client, scenarios, agent.context_variables, args.repeat, target, args.jobs):
                 results.append(result)
                 if args.format == "text":
                     _print_result(result, args.verbose)
@@ -716,6 +864,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("-v", "--verbose", action="store_true", help="print transcripts of passing tests too")
     s.add_argument("--repeat", type=int, default=1, metavar="N",
                    help="run every test N times (1-10); a test that passes only some of the time is reported as flaky")
+    s.add_argument("--jobs", type=int, default=1, metavar="N",
+                   help="run up to N test files at once (1-8); output stays in file order")
     s.add_argument("--allow-flaky", action="store_true", help="with --repeat: flaky tests don't fail the run")
     s.add_argument("--coverage", action="store_true",
                    help="after the run, list the steps and routes no test went through (engine target only)")
@@ -749,6 +899,16 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--name", help="name for the new agent")
     s.add_argument("--force", action="store_true", help="overwrite a non-empty folder")
     s.set_defaults(func=cmd_import)
+
+    cases = sub.add_parser("cases", help="test cases for agent folders")
+    csub = cases.add_subparsers(dest="cases_command", required=True)
+    s = csub.add_parser("import", help="turn Hammer, Cyara, spreadsheet or plain-text test scripts into tests/*.yaml")
+    s.add_argument("file", help="the test script (text, CSV, XML or JSON; save .xlsx as CSV first)")
+    s.add_argument("--dir", required=True, help="the agent folder whose tests/ receives the cases")
+    s.add_argument("--url", "--engine", dest="url", metavar="URL",
+                   help="the engine (default: VK_ENGINE_URL or http://localhost:7860)")
+    s.add_argument("--yes", action="store_true", help="overwrite existing test files without asking")
+    s.set_defaults(func=cmd_cases_import)
 
     s = sub.add_parser("export", help="write an agent folder as a Dialogflow CX or CX Agent Studio import (offline)")
     s.add_argument("target", choices=["dfcx", "ces"], help="dfcx = Dialogflow CX JSON package (playbooks), ces = CX Agent Studio app")

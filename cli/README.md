@@ -44,7 +44,7 @@ Two sections are notes for you and your tools, not part of the agent itself:
 |---|---|
 | `vk lint DIR... [--format json] [--strict]` | Offline checks; exit 1 on errors (`--strict`: on warnings too). Each DIR is an agent folder, or a folder of agent folders (`vk lint agents` lints every agent in `agents/`) |
 | `vk graph DIR` | Print a Mermaid flowchart of the agent's steps and routes, offline. See [Graph](#graph) |
-| `vk test DIR [-k TEXT] [--url URL] [--format FORMAT] [-v] [--live-tools] [--repeat N] [--allow-flaky] [--coverage]` | Run `tests/*.yaml` conversations on the engine, with the folder as it is on disk |
+| `vk test DIR [-k TEXT] [--url URL] [--format FORMAT] [-v] [--live-tools] [--repeat N] [--jobs N] [--allow-flaky] [--coverage]` | Run `tests/*.yaml` conversations on the engine, with the folder as it is on disk |
 | `vk bench DIR --models provider:model,... [--format text\|json\|markdown]` | Compare models by tests passed, typical and slow model response time, and estimated cost per call |
 | `vk test DIR --target dfcx\|ces\|engine,dfcx --agent RESOURCE` | Run the same tests against your live Dialogflow CX agent or CX Agent Studio app, or side by side with the engine |
 | `vk templates list` / `vk templates install NAME [--dir D] [--name N]` | Starter agents |
@@ -120,6 +120,16 @@ FAIL  caller asks about Saturday hours  (1 turn(s), 1.9s)  Greeting → Router
           caller: What time are you open on Saturday?
            agent: ...
 ```
+
+### Run test files in parallel
+
+`--jobs N` runs up to N test files at once (1 to 8; default 1, one after another):
+
+```bash
+vk test agents/front-desk --jobs 4
+```
+
+Results are still printed and written in test-file order in text, JSON and JUnit output, even when a later file finishes first. `--repeat` still runs each file's repeated conversations one after another. If the engine refuses a session because its concurrent-session limit is full, the failing test says so and asks you to lower `--jobs` or wait for active sessions.
 
 ### Bench: compare models
 
@@ -523,7 +533,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: C4rohan/lampline/.github/actions/vk@v0.5.5
+      - uses: C4rohan/lampline/.github/actions/vk@v0.5.6
         with:
           agents: agents/*          # agent folders, or a folder of them; globs work
 ```
@@ -544,7 +554,7 @@ and pass its access token:
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
           service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
           token_format: access_token
-      - uses: C4rohan/lampline/.github/actions/vk@v0.5.5
+      - uses: C4rohan/lampline/.github/actions/vk@v0.5.6
         env:
           VK_GOOGLE_TOKEN: ${{ steps.google.outputs.access_token }}
         with:
@@ -565,7 +575,7 @@ and pass its access token:
 with the model your agents use:
 
 ```yaml
-      - uses: C4rohan/lampline/.github/actions/vk@v0.5.5
+      - uses: C4rohan/lampline/.github/actions/vk@v0.5.6
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         with:
@@ -636,7 +646,7 @@ like Claude Desktop and Cursor, over stdio. Its tools:
 |---|---|
 | `list_agents` | the agent folders, with their step and test counts |
 | `lint_agent` | `vk lint`, as findings |
-| `run_tests` | `vk test` (same JSON as `--format json`), with an optional `match` and `repeat` |
+| `run_tests` | `vk test` (same JSON as `--format json`), with optional `match`, `repeat` and `jobs` |
 | `read_prompt` | one step's prompt, plus every step's name and id |
 | `write_prompt` | replace one step's prompt |
 | `list_failed_calls` | real calls whose call checks failed: when, and which checks failed and why |
