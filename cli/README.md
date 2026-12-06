@@ -44,6 +44,7 @@ Two sections are notes for you and your tools, not part of the agent itself:
 |---|---|
 | `vk lint DIR... [--format json] [--strict]` | Offline checks; exit 1 on errors (`--strict`: on warnings too). Each DIR is an agent folder, or a folder of agent folders (`vk lint agents` lints every agent in `agents/`) |
 | `vk graph DIR` | Print a Mermaid flowchart of the agent's steps and routes, offline. See [Graph](#graph) |
+| `vk diff DIR --against REF [--format json]` | Offline, read-only summary of step, prompt, route, tool and trigger changes since a local git ref: names and changed fields only, never prompt text, URLs, headers or credentials |
 | `vk test DIR [-k TEXT] [--url URL] [--format FORMAT] [-v] [--live-tools] [--repeat N] [--jobs N] [--allow-flaky] [--coverage]` | Run `tests/*.yaml` conversations on the engine, with the folder as it is on disk |
 | `vk bench DIR --models provider:model,... [--format text\|json\|markdown]` | Compare models by tests passed, typical and slow model response time, and estimated cost per call |
 | `vk test DIR --target dfcx\|ces\|engine,dfcx --agent RESOURCE` | Run the same tests against your live Dialogflow CX agent or CX Agent Studio app, or side by side with the engine |
