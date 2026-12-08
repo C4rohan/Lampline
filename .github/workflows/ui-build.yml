@@ -7,9 +7,13 @@ name: ui-build
 #
 # Two jobs on purpose: the build runs the branch's npm packages with a read-only
 # token; only the second job, which runs no project code, can push.
+#
+# pull_request, not pull_request_target (which GitHub now blocks by default on public
+# repositories): only this repository's own branches, yours and Dependabot's, get past
+# the `if:` below, and their runs honour the `permissions:` the commit job asks for.
 
 on:
-  pull_request_target:
+  pull_request:
     branches: [dev]
     paths: ["engine/ui/**"]
 

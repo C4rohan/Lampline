@@ -4,6 +4,9 @@ Releases are tagged on `prod` ([docs/BRANCHES.md](docs/BRANCHES.md)).
 
 ## Unreleased (on dev)
 
+### Shipping
+- **No more `pull_request_target`.** GitHub now blocks that trigger by default on public repositories, which stopped `ui-build` from rebuilding the web app on Dependabot's pull requests. `ui-build` runs on `pull_request` (this repository's own branches only, as before), and `prune-branches` deletes merged branches after each push to dev instead of when a pull request closes. Neither runs anything for a fork's pull request.
+
 ## v0.5.6
 
 Four features from @sanketpatel32 in this release, thank you.
