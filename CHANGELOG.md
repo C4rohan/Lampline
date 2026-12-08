@@ -4,6 +4,11 @@ Releases are tagged on `prod` ([docs/BRANCHES.md](docs/BRANCHES.md)).
 
 ## Unreleased (on dev)
 
+## v0.5.7
+
+### Review
+- **`vk diff DIR --against REF`** summarizes what changed in an agent since a git ref: steps, prompts, routes, tools and triggers, by name and changed field only. Prompt text, URLs, headers and other values are never printed, and tools and triggers that can reach other services are marked. Offline and read-only, with text or JSON output; the `voice-agent-reviewer` skill uses it. Thanks @sanketpatel32 (#110, #161).
+
 ### Shipping
 - **No more `pull_request_target`.** GitHub now blocks that trigger by default on public repositories, which stopped `ui-build` from rebuilding the web app on Dependabot's pull requests. `ui-build` runs on `pull_request` (this repository's own branches only, as before), and `prune-branches` deletes merged branches after each push to dev instead of when a pull request closes. Neither runs anything for a fork's pull request.
 
