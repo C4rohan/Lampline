@@ -1,6 +1,6 @@
 ---
 name: voice-agent-reviewer
-description: Use before a voice agent change goes live on the self-hosted Lampline engine, or when asked to review an agent folder or its changes, using vk lint, git diff, vk test and a privacy review.
+description: Use before a voice agent change goes live on the self-hosted Lampline engine, or when asked to review an agent folder or its changes, using vk lint, vk diff, vk test and a privacy review.
 ---
 
 # Review a voice agent before it goes live
@@ -13,7 +13,7 @@ approves** the summary you give them in step 4.
 
 ```bash
 vk lint agents/<name> --format json     # must have zero errors
-git diff prod -- agents/<name>          # what the change does vs what is live
+vk diff agents/<name> --against prod    # read-only summary vs what is live
 vk test agents/<name> --format json     # conversations in tests/*.yaml, on the engine
 ```
 

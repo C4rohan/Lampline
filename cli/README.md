@@ -44,6 +44,7 @@ Two sections are notes for you and your tools, not part of the agent itself:
 |---|---|
 | `vk lint DIR... [--format json] [--strict]` | Offline checks; exit 1 on errors (`--strict`: on warnings too). Each DIR is an agent folder, or a folder of agent folders (`vk lint agents` lints every agent in `agents/`) |
 | `vk graph DIR` | Print a Mermaid flowchart of the agent's steps and routes, offline. See [Graph](#graph) |
+| `vk diff DIR --against REF [--format json]` | Offline, read-only summary of step, prompt, route, tool and trigger changes since a local git ref: names and changed fields only, never prompt text, URLs, headers or credentials |
 | `vk test DIR [-k TEXT] [--url URL] [--format FORMAT] [-v] [--live-tools] [--repeat N] [--jobs N] [--allow-flaky] [--coverage]` | Run `tests/*.yaml` conversations on the engine, with the folder as it is on disk |
 | `vk bench DIR --models provider:model,... [--format text\|json\|markdown]` | Compare models by tests passed, typical and slow model response time, and estimated cost per call |
 | `vk test DIR --target dfcx\|ces\|engine,dfcx --agent RESOURCE` | Run the same tests against your live Dialogflow CX agent or CX Agent Studio app, or side by side with the engine |
@@ -533,7 +534,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: C4rohan/lampline/.github/actions/vk@v0.5.6
+      - uses: C4rohan/lampline/.github/actions/vk@v0.5.7
         with:
           agents: agents/*          # agent folders, or a folder of them; globs work
 ```
@@ -554,7 +555,7 @@ and pass its access token:
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
           service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
           token_format: access_token
-      - uses: C4rohan/lampline/.github/actions/vk@v0.5.6
+      - uses: C4rohan/lampline/.github/actions/vk@v0.5.7
         env:
           VK_GOOGLE_TOKEN: ${{ steps.google.outputs.access_token }}
         with:
@@ -575,7 +576,7 @@ and pass its access token:
 with the model your agents use:
 
 ```yaml
-      - uses: C4rohan/lampline/.github/actions/vk@v0.5.6
+      - uses: C4rohan/lampline/.github/actions/vk@v0.5.7
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         with:
