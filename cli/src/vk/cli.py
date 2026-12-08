@@ -2,6 +2,7 @@
 
     vk lint agents/front-desk [--format json] [--strict]
     vk graph agents/front-desk
+    vk diff agents/front-desk --against prod [--format json]  # names/fields changed since a local git ref
     vk test agents/front-desk [-k reschedule] [--url http://localhost:7860]   # tests/*.yaml through the engine's text chat
     vk bench agents/front-desk --models ollama:qwen3:4b,claude:claude-haiku-5-5  # compare models
     vk templates list | vk templates install front-desk [--dir agents/x]
@@ -28,6 +29,7 @@ from pathlib import Path
 from xml.etree import ElementTree
 
 from vk import __version__, agentfs, scenario
+from vk import diff as agent_diff
 from vk.engine_client import ApiError, EngineClient
 from vk.lint import has_errors, lint
 
@@ -138,6 +140,24 @@ def cmd_graph(args) -> int:
     for name, style in _GRAPH_STYLES.values():
         lines.append(f"    classDef {name} {style}")
     _out("\n".join(lines))
+    return 0
+
+
+def cmd_diff(args) -> int:
+    folder = Path(args.dir)
+    after = _load_folder(folder)
+    root = agent_diff.repo_root(folder)
+    try:
+        rel = folder.resolve().relative_to(root).as_posix()
+    except ValueError as exc:
+        raise agentfs.FolderError(f"{folder} is not inside the git repository at {root}") from exc
+    commit = agent_diff.resolve_ref(root, args.against)
+    before = agent_diff.load_ref_agent(root, commit, rel, args.against)
+    sections = agent_diff.compare(before, after)
+    if args.format == "json":
+        _out(json.dumps(agent_diff.payload(sections, ref=args.against, rel=rel), indent=2, ensure_ascii=False))
+    else:
+        _out(agent_diff.human(sections, args.against))
     return 0
 
 
@@ -843,6 +863,13 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("graph", help="print an agent folder as a Mermaid flowchart")
     s.add_argument("dir")
     s.set_defaults(func=cmd_graph)
+
+    s = sub.add_parser("diff", help="summarize agent changes since a local git ref (offline, read-only)")
+    s.add_argument("dir", help="the agent folder as it is on disk now")
+    s.add_argument("--against", required=True, metavar="REF",
+                   help="an existing local git ref to compare with, like prod or HEAD~1")
+    s.add_argument("--format", choices=["text", "json"], default="text")
+    s.set_defaults(func=cmd_diff)
 
     s = sub.add_parser("bench", help="compare models by pass count, response time and estimated cost")
     s.add_argument("dir")
