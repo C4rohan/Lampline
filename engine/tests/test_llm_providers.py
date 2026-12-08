@@ -105,3 +105,21 @@ async def test_check_asks_the_providers_model_list(monkeypatch):
     assert (await check("llm", Config.load({"VPE_LLM": "ollama"})))["ok"]
     assert seen[-1] == ("http://localhost:11434/v1/models", {})
     assert not (await check("llm", Config.load({"VPE_LLM": "cerebras"})))["ok"]
+
+
+def test_ollama_turns_thinking_off_by_default():
+    """qwen3 thinks before every answer; on a CPU one turn took over 90 seconds (#169)."""
+    service = make_llm(Config.load({"VPE_LLM": "ollama"}))
+    params = service.build_chat_completion_params({})
+    assert params["extra_body"] == {"reasoning_effort": "none"}
+
+
+def test_ollama_thinking_can_be_turned_back_on():
+    service = make_llm(Config.load({"VPE_LLM": "ollama", "VPE_LLM_THINKING": "on"}))
+    params = service.build_chat_completion_params({})
+    assert "reasoning_effort" not in params.get("extra_body", {})
+
+
+def test_thinking_off_is_only_sent_to_ollama():
+    service = make_llm(Config.load({"VPE_LLM": "openai", "OPENAI_API_KEY": "sk-test"}))
+    assert "extra_body" not in service.build_chat_completion_params({})

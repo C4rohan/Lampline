@@ -4,6 +4,9 @@ Releases are tagged on `prod` ([docs/BRANCHES.md](docs/BRANCHES.md)).
 
 ## Unreleased (on dev)
 
+### Engine
+- **Ollama answers without the pause.** A thinking model, including the default `qwen3`, reasoned before every reply, which is seconds of silence per turn — over 90 seconds for one turn on a CPU. The engine now sends `reasoning_effort: "none"` to Ollama, as it already runs Claude with thinking off, and `VPE_LLM_THINKING=on` (or the Integrations page) lets the model think again (#169).
+
 ## v0.5.7
 
 ### Review
