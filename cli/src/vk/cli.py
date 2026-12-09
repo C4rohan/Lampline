@@ -664,7 +664,8 @@ def _test_targets(args, agent, folder: Path, scenarios, url: str, targets: list[
         return 1
     key = os.environ.get("VK_ENGINE_KEY") or None
     transport = getattr(args, "_transport", None)
-    needs_engine = "engine" in targets or any(sc.caller or sc.criteria for sc in scenarios)
+    needs_engine = "engine" in targets or any(
+        sc.caller or (sc.criteria and not args.no_criteria) for sc in scenarios)
     engine = EngineClient(url, agent, key, live_tools=args.live_tools, transport=transport) if needs_engine else None
     by_target: dict[str, list] = {}
     try:
