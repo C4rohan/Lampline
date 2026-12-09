@@ -256,7 +256,7 @@ def _flaky_runs(monkeypatch, pattern):
     from vk import cli, scenario
     real, seen = scenario.run, iter(pattern * 10)
 
-    def run(client, sc, context):
+    def run(client, sc, context, **_kw):
         result = real(client, sc, context)
         return result if next(seen) else scenario.Result(sc, result.transcript, ["expected the agent to say 'noon'"],
                                                          result.seconds)
@@ -350,7 +350,7 @@ def test_engine_capacity_refusal_is_explained(run, tmp_path, monkeypatch):
 
     make_folder(tmp_path, {"t": {"name": "t", "turns": [{"user": "hello"}]}})
 
-    def refused(client, sc, context):
+    def refused(client, sc, context, **_kw):
         raise ApiError(429, "20 sessions are already running (VPE_MAX_SESSIONS)")
 
     monkeypatch.setattr(cli.scenario, "run", refused)
@@ -493,7 +493,7 @@ def test_coverage_aggregates_every_repeated_run(run, tmp_path, monkeypatch):
     folder = _mini_folder(tmp_path, {"t": {"name": "t", "turns": [{"user": "hi"}]}})
     real, calls = scenario.run, iter([["s", "m", "b", "x", "d"], ["s", "m", "d"]])
 
-    def once(client, sc, context):
+    def once(client, sc, context, **_kw):
         result = real(client, sc, context)
         result.transcript.nodes = [{"id": i, "name": i} for i in next(calls)]
         return result

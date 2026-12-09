@@ -191,3 +191,71 @@ def test_bad_caller_blocks(tmp_path, caller, message):
     folder = make_folder(tmp_path / "both", {"x": {"name": "x", "caller": {"persona": "Sam, busy"}, "turns": [{"user": "hi"}]}})
     with pytest.raises(scenario.TestFileError, match="not both"):
         scenario.load(folder)
+
+
+GRADED = {
+    "name": "graded caller reschedules",
+    "caller": {"persona": "Sam, in a hurry, needs a new appointment day", "goal": "reschedule to Friday"},
+    "criteria": ["The agent offers a new day", "The agent confirms the move"],
+    "expect": {"reaches": ["Router", "Reschedule", "Goodbye"], "ends": True},
+}
+
+GRADE_SCRIPT = ["I want to reschedule my visit", "Friday is fine, so it's rescheduled, thanks"]
+
+
+def test_criteria_are_graded_by_the_engine(run, engine, tmp_path):
+    engine.caller_script = list(GRADE_SCRIPT)
+    folder = make_folder(tmp_path, {"graded": GRADED})
+    code, out, err = run("test", str(folder))
+    assert code == 0, out + err
+    ask = engine.grade_asks[0]
+    assert ask["criteria"] == GRADED["criteria"] and ask["goal"] == "reschedule to Friday"
+    assert any(x["who"] == "agent" for x in ask["transcript"])      # graded on what was said
+
+
+def test_a_failed_criterion_fails_the_test(run, engine, tmp_path):
+    engine.caller_script = list(GRADE_SCRIPT)
+    engine.grade_reply = {"goal_met": True, "summary": "one missed", "criteria": [
+        {"criterion": "The agent offers a new day", "passed": True, "reason": "it offered Friday"},
+        {"criterion": "The agent confirms the move", "passed": False, "reason": "it never read the date back"}]}
+    folder = make_folder(tmp_path, {"graded": GRADED})
+    code, out, _ = run("test", str(folder))
+    assert code == 1
+    assert "criterion 2 not met: The agent confirms the move (it never read the date back)" in out
+
+
+def test_a_failed_criterion_is_a_junit_failure(run, engine, tmp_path):
+    engine.caller_script = list(GRADE_SCRIPT)
+    engine.grade_reply = {"goal_met": True, "summary": "one missed", "criteria": [
+        {"criterion": "The agent offers a new day", "passed": True, "reason": "ok"},
+        {"criterion": "The agent confirms the move", "passed": False, "reason": "it never read the date back"}]}
+    folder = make_folder(tmp_path, {"graded": GRADED})
+    code, out, _ = run("test", str(folder), "--format", "junit")
+    assert code == 1 and "<failure" in out and "criterion 2 not met" in out
+
+
+def test_no_criteria_skips_grading(run, engine, tmp_path):
+    engine.caller_script = list(GRADE_SCRIPT)
+    folder = make_folder(tmp_path, {"graded": GRADED})
+    code, out, err = run("test", str(folder), "--no-criteria")
+    assert code == 0, out + err
+    assert engine.grade_asks == []
+
+
+def test_a_scripted_test_grades_its_criteria(run, engine, tmp_path):
+    folder = make_folder(tmp_path, {"scripted": {**RESCHEDULE, "criteria": ["The agent offers a new day"]}})
+    code, out, err = run("test", str(folder))
+    assert code == 0, out + err
+    ask = engine.grade_asks[0]
+    assert ask["goal"] == "" and ask["criteria"] == ["The agent offers a new day"]
+
+
+@pytest.mark.parametrize("criteria, message", [
+    ("just one check", "criteria must be a list"),
+    ([1, 2], "criteria must be a list"),
+    ([f"check {i}" for i in range(13)], "at most 12 criteria"),
+])
+def test_bad_criteria_blocks(tmp_path, criteria, message):
+    folder = make_folder(tmp_path, {"x": {"name": "x", "turns": [{"user": "hi"}], "criteria": criteria}})
+    with pytest.raises(scenario.TestFileError, match=message):
+        scenario.load(folder)

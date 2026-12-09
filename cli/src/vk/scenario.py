@@ -36,8 +36,10 @@ persona's text. Anything else is used as written, like the example above.
 The caller is different every run, so keep expectations to what any good
 conversation must do, and run it a few times when you change the agent.
 
-Imported eval scripts can keep model-graded review notes as a top-level
-`criteria:` list. The runner ignores that list: only `expect` is checked.
+A test can also keep model-graded checks as a top-level `criteria:` list
+("what must be true afterwards"): after the conversation, the engine's model
+grades each one against the transcript and a criterion that does not pass fails
+the test, like an `expect` failure. `vk test --no-criteria` skips that grading.
 
 Text chat runs the folder as it is on disk, with the model configured in the
 engine, so a test exercises exactly what a call would. Results depend on the
@@ -57,6 +59,7 @@ import yaml
 from vk import personas
 
 CHECK_KEYS = ("reaches", "not_reaches", "calls_tool", "says", "not_says", "ends")
+MAX_CRITERIA = 12
 
 
 class TestFileError(Exception):
@@ -71,6 +74,7 @@ class Scenario:
     expect: dict
     context: dict
     caller: dict | None = None          # a model plays the caller: {persona, goal, opening, max_turns}
+    criteria: list[str] = field(default_factory=list)   # model-graded checks, one short sentence each
 
 
 @dataclass
@@ -200,7 +204,8 @@ def load_file(path: Path, rel: str) -> Scenario:
     if not isinstance(context, dict):
         raise TestFileError(f"{rel}: context must be a mapping")
     return Scenario(name=str(doc.get("name") or path.stem), path=rel, turns=turns,
-                    expect=_check_expect(doc.get("expect"), rel), context=context, caller=caller)
+                    expect=_check_expect(doc.get("expect"), rel), context=context, caller=caller,
+                    criteria=_check_criteria(doc.get("criteria"), rel))
 
 
 def _check_caller(caller: Any, rel: str) -> dict | None:
@@ -226,6 +231,17 @@ def _check_caller(caller: Any, rel: str) -> dict | None:
         raise TestFileError(f"{rel}: caller.max_turns must be a whole number from 1 to 30")
     return {"persona": (named or {}).get("persona") or raw, "goal": str(caller.get("goal") or "").strip(),
             "opening": str(caller.get("opening") or "").strip(), "max_turns": turns}
+
+
+def _check_criteria(criteria: Any, rel: str) -> list[str]:
+    if criteria is None:
+        return []
+    if not isinstance(criteria, list) or not all(isinstance(c, str) for c in criteria):
+        raise TestFileError(f"{rel}: criteria must be a list of checks, one short sentence each")
+    checks = [c.strip()[:300] for c in criteria if c.strip()]
+    if len(checks) > MAX_CRITERIA:
+        raise TestFileError(f"{rel}: at most {MAX_CRITERIA} criteria")
+    return checks
 
 
 def load(folder: str | Path) -> list[Scenario]:
@@ -364,7 +380,22 @@ def _play_caller(client, caller: dict, run_id: str, transcript: Transcript, seen
     return run_id
 
 
-def run(client, scenario: Scenario, context_defaults: dict | None = None) -> Result:
+def _grade_criteria(client, scenario: Scenario, transcript: Transcript) -> list[str]:
+    """The engine's model grades each `criteria:` check; one that does not pass is a failure."""
+    said = [{"who": w, "text": t} for w, t in transcript.lines if w in ("caller", "agent")]
+    goal = str((scenario.caller or {}).get("goal") or "")
+    out = client.grade_test(goal, scenario.criteria, said)
+    graded = out.get("criteria") if isinstance(out.get("criteria"), list) else []
+    failures = []
+    for i, crit in enumerate(scenario.criteria):
+        got = graded[i] if i < len(graded) and isinstance(graded[i], dict) else {}
+        if got.get("passed") is not True:
+            reason = str(got.get("reason") or "not graded")[:300]
+            failures.append(f"criterion {i + 1} not met: {crit} ({reason})")
+    return failures
+
+
+def run(client, scenario: Scenario, context_defaults: dict | None = None, grade_criteria: bool = True) -> Result:
     started = time.monotonic()
     transcript, seen, failures = Transcript(), set(), []
     context = {**(context_defaults or {}), **scenario.context}
@@ -383,6 +414,8 @@ def run(client, scenario: Scenario, context_defaults: dict | None = None) -> Res
             _absorb(session, transcript, seen)
             failures += evaluate(turn.get("expect") or {}, transcript, prefix=f"turn {i}: ")
         failures += evaluate(scenario.expect, transcript)
+        if grade_criteria and scenario.criteria and hasattr(client, "grade_test"):
+            failures += _grade_criteria(client, scenario, transcript)
         failures += [f"engine error: {e}" for e in transcript.errors]
     finally:
         if not transcript.ended:

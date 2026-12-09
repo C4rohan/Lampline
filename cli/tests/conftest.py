@@ -30,6 +30,8 @@ class FakeEngine:
         self.caller_asks: list[dict] = []
         self.convert_requests: list[dict] = []
         self.converted_cases: list[dict] = []
+        self.grade_asks: list[dict] = []
+        self.grade_reply: dict | None = None   # else every criterion passes
         self.reply_delays: dict[str, float] = {}
         self.active_replies = 0
         self.max_active_replies = 0
@@ -49,6 +51,15 @@ class FakeEngine:
         if request.method == "POST" and path == "/evals/cases/convert":
             self.convert_requests.append(body)
             return httpx.Response(200, json={"cases": self.converted_cases})
+        if request.method == "POST" and path == "/tests/grade":
+            with self._lock:
+                self.grade_asks.append(body)
+                reply = self.grade_reply
+            if reply is None:
+                reply = {"goal_met": True, "summary": "looks fine",
+                         "criteria": [{"criterion": c, "passed": True, "reason": "seen in the transcript"}
+                                      for c in body.get("criteria") or []]}
+            return httpx.Response(200, json=reply)
         if request.method == "POST" and path == "/tests/caller":
             with self._lock:
                 self.caller_asks.append(body)
