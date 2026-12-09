@@ -32,6 +32,7 @@ class FakeEngine:
         self.converted_cases: list[dict] = []
         self.grade_asks: list[dict] = []
         self.grade_reply: dict | None = None   # else every criterion passes
+        self.grade_status: int | None = None   # set to make grading fail
         self.reply_delays: dict[str, float] = {}
         self.active_replies = 0
         self.max_active_replies = 0
@@ -54,7 +55,10 @@ class FakeEngine:
         if request.method == "POST" and path == "/tests/grade":
             with self._lock:
                 self.grade_asks.append(body)
+                failed = self.grade_status
                 reply = self.grade_reply
+            if failed:
+                return httpx.Response(failed, json={"detail": "the model couldn't grade the test: model is down"})
             if reply is None:
                 reply = {"goal_met": True, "summary": "looks fine",
                          "criteria": [{"criterion": c, "passed": True, "reason": "seen in the transcript"}

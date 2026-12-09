@@ -250,6 +250,15 @@ def test_a_scripted_test_grades_its_criteria(run, engine, tmp_path):
     assert ask["goal"] == "" and ask["criteria"] == ["The agent offers a new day"]
 
 
+def test_a_grading_failure_keeps_the_conversation(run, engine, tmp_path):
+    engine.caller_script = list(GRADE_SCRIPT)
+    engine.grade_status = 502
+    folder = make_folder(tmp_path, {"graded": GRADED})
+    code, out, _ = run("test", str(folder), "-v")
+    assert code == 1 and "could not grade the criteria: the model couldn't grade the test" in out
+    assert "caller: I want to reschedule my visit" in out      # the transcript is kept, not thrown away
+
+
 @pytest.mark.parametrize("criteria, message", [
     ("just one check", "criteria must be a list"),
     ([1, 2], "criteria must be a list"),

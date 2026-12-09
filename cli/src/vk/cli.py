@@ -664,7 +664,7 @@ def _test_targets(args, agent, folder: Path, scenarios, url: str, targets: list[
         return 1
     key = os.environ.get("VK_ENGINE_KEY") or None
     transport = getattr(args, "_transport", None)
-    needs_engine = "engine" in targets or any(sc.caller for sc in scenarios)
+    needs_engine = "engine" in targets or any(sc.caller or sc.criteria for sc in scenarios)
     engine = EngineClient(url, agent, key, live_tools=args.live_tools, transport=transport) if needs_engine else None
     by_target: dict[str, list] = {}
     try:
@@ -673,7 +673,7 @@ def _test_targets(args, agent, folder: Path, scenarios, url: str, targets: list[
                 engine.health()
             except ApiError as exc:
                 _err(f"error: {exc.message}" + ("" if "engine" in targets else
-                                                 " (the engine plays the caller in tests with a caller: block)"))
+                                                 " (the engine plays the caller or grades the criteria in these tests)"))
                 return 1
         for target in targets:
             if target == "engine":
@@ -683,6 +683,8 @@ def _test_targets(args, agent, folder: Path, scenarios, url: str, targets: list[
                 kw = {"token": token, "engine": engine, "transport": transport}
                 client = (gt.DialogflowCX(args.agent, environment=args.environment or "", language=args.language, **kw)
                           if target == "dfcx" else gt.CXAgentStudio(args.agent, deployment=args.deployment or "", **kw))
+                if engine is not None:          # criteria are graded by the engine's model, whichever target ran
+                    client.grade_test = engine.grade_test
                 label = f"{client.target} {args.agent}"
             if args.format == "text":
                 _out(f"== {label}\n")

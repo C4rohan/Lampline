@@ -414,8 +414,6 @@ def run(client, scenario: Scenario, context_defaults: dict | None = None, grade_
             _absorb(session, transcript, seen)
             failures += evaluate(turn.get("expect") or {}, transcript, prefix=f"turn {i}: ")
         failures += evaluate(scenario.expect, transcript)
-        if grade_criteria and scenario.criteria and hasattr(client, "grade_test"):
-            failures += _grade_criteria(client, scenario, transcript)
         failures += [f"engine error: {e}" for e in transcript.errors]
     finally:
         if not transcript.ended:
@@ -423,4 +421,12 @@ def run(client, scenario: Scenario, context_defaults: dict | None = None, grade_
                 client.end_chat(run_id)
             except Exception:  # best effort; the engine times stale sessions out
                 pass
+    # Grading is a second model call: do it after the conversation's chat slot is free,
+    # and never throw the transcript away because the grader failed.
+    if grade_criteria and scenario.criteria and hasattr(client, "grade_test"):
+        try:
+            failures += _grade_criteria(client, scenario, transcript)
+        except Exception as exc:  # noqa: BLE001 - the conversation already ran; keep its results
+            detail = getattr(exc, "message", None) or str(exc)
+            failures.append(f"could not grade the criteria: {detail}")
     return Result(scenario, transcript, failures, time.monotonic() - started)

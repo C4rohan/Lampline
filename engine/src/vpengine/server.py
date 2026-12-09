@@ -1918,7 +1918,7 @@ def create_app(engine: Engine) -> FastAPI:
         if not isinstance(lines, list):
             raise HTTPException(422, "transcript must be a list of {who, text}")
         said = [{"who": "caller" if str(x.get("who")) == "caller" else "agent", "text": str(x.get("text") or "")}
-                for x in lines[-60:] if isinstance(x, dict)]
+                for x in lines[-200:] if isinstance(x, dict)]       # evals.grade keeps the last 16,000 characters
         run = {"goal": goal or "The caller's request is handled correctly, or they are passed to a person.",
                "criteria": crit}
         try:
