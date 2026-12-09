@@ -65,7 +65,9 @@ def google(engine, monkeypatch, tmp_path, capsys):
     monkeypatch.chdir(tmp_path)
 
     def route(request):
-        return fake(request) if request.url.host.endswith("googleapis.com") else engine.handler(request)
+        host = request.url.host
+        google = host == "googleapis.com" or host.endswith(".googleapis.com")
+        return fake(request) if google else engine.handler(request)
 
     def _run(*argv):
         code = cli.main(list(argv), transport=httpx.MockTransport(route))
