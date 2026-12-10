@@ -356,7 +356,7 @@ Settings can only be changed from this computer, not through a tunnel.
 | Azure OpenAI | `AZURE_OPENAI_API_KEY`, `AZURE_OPENAI_ENDPOINT` | the model is your deployment's name |
 | Amazon Bedrock | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION` | or this computer's AWS credentials |
 | Groq, Mistral, DeepSeek, Grok (xAI), Together AI, Fireworks AI, OpenRouter, Cerebras, NVIDIA NIM, Qwen, SambaNova, Nebius, Novita AI | `GROQ_API_KEY`, `MISTRAL_API_KEY`, `DEEPSEEK_API_KEY`, `XAI_API_KEY`, `TOGETHER_API_KEY`, `FIREWORKS_API_KEY`, `OPENROUTER_API_KEY`, `CEREBRAS_API_KEY`, `NVIDIA_API_KEY`, `DASHSCOPE_API_KEY`, `SAMBANOVA_API_KEY`, `NEBIUS_API_KEY`, `NOVITA_API_KEY` | each through Pipecat's own service for it |
-| Ollama | `OLLAMA_BASE_URL` | open models on this computer or your own server, free |
+| Ollama | `OLLAMA_BASE_URL` | open models on this computer or your own server, free, with thinking off so a thinking model replies without the pause (`VPE_LLM_THINKING=on` turns it back on) |
 
 Pick one with `VPE_LLM` (the names are in `.env.example`) or on the Integrations
 page; each starts on a sensible default model, which you can change. Switching

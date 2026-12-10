@@ -94,6 +94,12 @@ class EngineClient:
         return self._request("POST", "/tests/caller", json={"persona": persona, "goal": goal, "transcript": transcript},
                              timeout=timeout)
 
+    def grade_test(self, goal: str, criteria: list[str], transcript: list[dict], *, timeout: float = 120.0) -> dict:
+        """The model's verdict on a test's criteria: {goal_met, criteria: [...], summary}."""
+        return self._request("POST", "/tests/grade",
+                             json={"goal": goal, "criteria": criteria, "transcript": transcript},
+                             timeout=timeout)
+
     def convert_cases(self, text: str, filename: str = "", *, timeout: float = 180.0) -> list[dict]:
         """Test cases the engine's model reads out of a test script."""
         reply = self._request("POST", "/evals/cases/convert", json={"text": text, "filename": filename}, timeout=timeout)

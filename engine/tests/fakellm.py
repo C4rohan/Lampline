@@ -28,12 +28,12 @@ def interpret(body, props):
     options = (props.get("route") or {}).get("enum") or ["none"]
     best, score = "none", 0
     for line in system.splitlines():
-        m = re.match(r"\s*- (\w+): (.*)", line)
+        m = re.match(r"- (\w+): (.*)", line.lstrip())
         if m and m.group(1) in options:
             s2 = len(words(user) & words(m.group(2)))
             if s2 > score:
                 best, score = m.group(1), s2
-    m = re.search(r"(?:my name is|it's|it is|i am|i'm|call me)\s+(.+)", user, re.I)
+    m = re.search(r"(?:my name is|it's|it is|i am|i'm|call me)\s+(\S.*)", user, re.I)
     value = (m.group(1) if m else user).strip(" .!") or None
     return {"text": json.dumps({"route": best, "value": None if best != "none" else value})}
 
