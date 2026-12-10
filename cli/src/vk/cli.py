@@ -9,6 +9,7 @@
     vk import dfcx|ces EXPORT [--dir agents/x]          # Dialogflow CX or CX Agent Studio export -> folder
     vk export dfcx|ces agents/front-desk [--out x.zip]  # folder -> an import for those platforms
     vk cases import scripts.csv --dir agents/front-desk # test scripts -> tests/*.yaml, through the engine
+    vk calls agents/front-desk --failed --to-tests        # a failed real call -> tests/replay-<date>-<id>.yaml
     vk skills install [--target claude|agents|gemini]
 
 Agents are folders (agent.yaml + prompts/*.md); the engine runs them as they are on disk.
@@ -28,7 +29,7 @@ from importlib import resources
 from pathlib import Path
 from xml.etree import ElementTree
 
-from vk import __version__, agentfs, scenario
+from vk import __version__, agentfs, replay, scenario
 from vk import diff as agent_diff
 from vk.engine_client import ApiError, EngineClient
 from vk.lint import has_errors, lint
@@ -386,6 +387,77 @@ def cmd_cases_import(args) -> int:
     _out(f"imported {written} test case{'s' if written != 1 else ''}" +
          (f", kept {skipped} existing" if skipped else ""))
     return 0
+
+
+def cmd_calls(args) -> int:
+    import yaml
+
+    folder = Path(args.folder)
+    if not 1 <= args.limit <= 50:
+        _err("error: --limit is 1 to 50")
+        return 1
+    try:
+        agent = _load_folder(folder)
+    except (OSError, ValueError, agentfs.FolderError) as exc:
+        _err(f"error: {exc}")
+        return 1
+
+    url = (args.url or os.environ.get("VK_ENGINE_URL") or "http://localhost:7860").rstrip("/")
+    key = os.environ.get("VK_ENGINE_KEY") or None
+    failed_only = bool(args.failed or args.to_tests)
+    name = folder.name or agent.name
+    tests = folder / "tests"
+    written = kept = refused = 0
+
+    with EngineClient(url, agent, key, transport=getattr(args, "_transport", None)) as client:
+        calls = client.calls(name, failed=failed_only, limit=args.limit)
+        if not calls:
+            _out(f"no {'failed ' if failed_only else ''}calls for {name}")
+            return 0
+        _out(f"{'failed ' if failed_only else ''}calls for {name} ({len(calls)}):")
+        for call in calls:
+            when = str(call.get("started") or "")[:19].replace("T", " ")
+            _out(f"  {call.get('id')}  {when}  {call.get('channel') or ''}".rstrip())
+            for check in replay.failed_checks(call):
+                _out(f"    failed: {check.get('criterion')}: {check.get('reason') or 'no reason given'}")
+        if not args.to_tests:
+            _out("add --to-tests to keep the failed ones as tests")
+            return 0
+
+        for call in calls:
+            call_id = str(call.get("id") or "")
+            if not call_id:
+                continue
+            try:
+                draft = client.replay_draft(call_id)
+            except ApiError as exc:
+                _err(f"error: call {call_id}: {exc.message}")
+                continue
+            doc = replay.test_doc(call, draft)
+            hits = replay.personal_data(doc)
+            if hits and not args.allow_personal_data:
+                codes = ", ".join(sorted({hit.code for hit in hits}))
+                _err(f"error: call {call_id} holds personal data ({codes}: {hits[0].label}).")
+                _err("  Not written. Add --allow-personal-data if it is made-up data for a test.")
+                refused += 1
+                continue
+            path = tests / f"{replay.file_stem(call)}.yaml"
+            rel = path.relative_to(folder)
+            if path.exists():
+                _out(f"kept existing {rel}")
+                kept += 1
+                continue
+            tests.mkdir(exist_ok=True)
+            path.write_text(yaml.safe_dump(doc, sort_keys=False, allow_unicode=True, width=100), encoding="utf-8")
+            checks = len(doc.get("criteria") or [])
+            _out(f"wrote {rel}: goal: {doc['caller']['goal']}; criteria: {checks} "
+                 f"check{'s' if checks != 1 else ''}")
+            written += 1
+
+    _out(f"wrote {written} replay test{'s' if written != 1 else ''}"
+         + (f", kept {kept} existing" if kept else "")
+         + (f", refused {refused}" if refused else ""))
+    return 1 if refused else 0
 
 
 def cmd_export(args) -> int:
@@ -943,6 +1015,18 @@ def build_parser() -> argparse.ArgumentParser:
                    help="the engine (default: VK_ENGINE_URL or http://localhost:7860)")
     s.add_argument("--yes", action="store_true", help="overwrite existing test files without asking")
     s.set_defaults(func=cmd_cases_import)
+
+    s = sub.add_parser("calls", help="recent real calls on the engine, and keep the failed ones as tests")
+    s.add_argument("folder", help="the agent folder whose calls to read")
+    s.add_argument("--failed", action="store_true", help="only calls whose call checks failed")
+    s.add_argument("--to-tests", action="store_true",
+                   help="write each failed call as tests/replay-<date>-<id>.yaml (implies --failed)")
+    s.add_argument("--limit", type=int, default=10, help="how many calls to read, 1 to 50 (default 10)")
+    s.add_argument("--allow-personal-data", action="store_true",
+                   help="write a replay that holds personal data (VK2xx); the person's decision")
+    s.add_argument("--url", "--engine", dest="url", metavar="URL",
+                   help="the engine (default: VK_ENGINE_URL or http://localhost:7860)")
+    s.set_defaults(func=cmd_calls)
 
     s = sub.add_parser("export", help="write an agent folder as a Dialogflow CX or CX Agent Studio import (offline)")
     s.add_argument("target", choices=["dfcx", "ces"], help="dfcx = Dialogflow CX JSON package (playbooks), ces = CX Agent Studio app")
