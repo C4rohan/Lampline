@@ -12,8 +12,8 @@ authors:
     given-names: Rohan
 repository-code: "https://github.com/C4rohan/lampline"
 license: Apache-2.0
-version: 0.5.7
-date-released: 2026-12-08
+version: 0.5.8
+date-released: 2026-12-10
 keywords:
   - voice agents
   - conversational AI

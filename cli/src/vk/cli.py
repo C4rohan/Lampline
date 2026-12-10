@@ -365,8 +365,7 @@ def cmd_cases_import(args) -> int:
         checks = len(doc.get("criteria") or [])
         exists = " (exists)" if path.exists() else ""
         _out(f"  {rel}: {doc['name']}{exists}")
-        _out(f"    goal: {doc['caller']['goal']}; criteria: {checks} check{'s' if checks != 1 else ''} "
-             "(criteria are not checked by vk test)")
+        _out(f"    goal: {doc['caller']['goal']}; criteria: {checks} check{'s' if checks != 1 else ''}")
         if str(case.get("notes") or "").strip():
             _out(f"    note: {str(case['notes']).strip()}")
 
@@ -435,14 +434,15 @@ def cmd_export(args) -> int:
     return 0
 
 
-def _run_repeated(client, sc, context, repeat: int, label: str, sink: list | None = None) -> scenario.Result:
+def _run_repeated(client, sc, context, repeat: int, label: str, sink: list | None = None,
+                  grade_criteria: bool = True) -> scenario.Result:
     """Run one test `repeat` times. It passes only if every run passed; when some runs fail, the first failing
     run's transcript and reasons are kept, since that's the one worth reading. Every run's transcript goes
     to `sink`, for --coverage."""
     results = []
     for _ in range(max(1, repeat)):
         try:
-            result = scenario.run(client, sc, context)
+            result = scenario.run(client, sc, context, grade_criteria=grade_criteria)
         except ApiError as exc:
             message = f"{label} error: {exc}"
             if exc.status == 429:
@@ -460,7 +460,8 @@ def _run_repeated(client, sc, context, repeat: int, label: str, sink: list | Non
                            runs=len(results), passes=sum(r.passed for r in results))
 
 
-def _run_in_file_order(client, scenarios, context, repeat: int, label: str, jobs: int, sink: list | None = None):
+def _run_in_file_order(client, scenarios, context, repeat: int, label: str, jobs: int, sink: list | None = None,
+                       grade_criteria: bool = True):
     """Run tests concurrently, but yield their results in the test files' order.
 
     Coverage transcripts are collected per worker and merged by the caller's thread,
@@ -468,12 +469,12 @@ def _run_in_file_order(client, scenarios, context, repeat: int, label: str, jobs
     """
     if jobs == 1:
         for sc in scenarios:
-            yield _run_repeated(client, sc, context, repeat, label, sink)
+            yield _run_repeated(client, sc, context, repeat, label, sink, grade_criteria)
         return
 
     def one(sc):
         local_sink = [] if sink is not None else None
-        return _run_repeated(client, sc, context, repeat, label, local_sink), local_sink
+        return _run_repeated(client, sc, context, repeat, label, local_sink, grade_criteria), local_sink
 
     with ThreadPoolExecutor(max_workers=jobs, thread_name_prefix="vk-test") as pool:
         for result, local_sink in pool.map(one, scenarios):
@@ -638,7 +639,7 @@ def _test_on_engine(args, agent, folder: Path, scenarios, url: str) -> int:
         transcripts: list | None = [] if args.coverage else None
         results = []
         for result in _run_in_file_order(c, scenarios, agent.context_variables, args.repeat, "engine",
-                                         args.jobs, transcripts):
+                                         args.jobs, transcripts, grade_criteria=not args.no_criteria):
             results.append(result)
             if args.format == "text":
                 _print_result(result, args.verbose)
@@ -663,7 +664,8 @@ def _test_targets(args, agent, folder: Path, scenarios, url: str, targets: list[
         return 1
     key = os.environ.get("VK_ENGINE_KEY") or None
     transport = getattr(args, "_transport", None)
-    needs_engine = "engine" in targets or any(sc.caller for sc in scenarios)
+    needs_engine = "engine" in targets or any(
+        sc.caller or (sc.criteria and not args.no_criteria) for sc in scenarios)
     engine = EngineClient(url, agent, key, live_tools=args.live_tools, transport=transport) if needs_engine else None
     by_target: dict[str, list] = {}
     try:
@@ -672,7 +674,7 @@ def _test_targets(args, agent, folder: Path, scenarios, url: str, targets: list[
                 engine.health()
             except ApiError as exc:
                 _err(f"error: {exc.message}" + ("" if "engine" in targets else
-                                                 " (the engine plays the caller in tests with a caller: block)"))
+                                                 " (the engine plays the caller or grades the criteria in these tests)"))
                 return 1
         for target in targets:
             if target == "engine":
@@ -682,11 +684,14 @@ def _test_targets(args, agent, folder: Path, scenarios, url: str, targets: list[
                 kw = {"token": token, "engine": engine, "transport": transport}
                 client = (gt.DialogflowCX(args.agent, environment=args.environment or "", language=args.language, **kw)
                           if target == "dfcx" else gt.CXAgentStudio(args.agent, deployment=args.deployment or "", **kw))
+                if engine is not None:          # criteria are graded by the engine's model, whichever target ran
+                    client.grade_test = engine.grade_test
                 label = f"{client.target} {args.agent}"
             if args.format == "text":
                 _out(f"== {label}\n")
             results = []
-            for result in _run_in_file_order(client, scenarios, agent.context_variables, args.repeat, target, args.jobs):
+            for result in _run_in_file_order(client, scenarios, agent.context_variables, args.repeat, target, args.jobs,
+                                              grade_criteria=not args.no_criteria):
                 results.append(result)
                 if args.format == "text":
                     _print_result(result, args.verbose)
@@ -896,6 +901,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--allow-flaky", action="store_true", help="with --repeat: flaky tests don't fail the run")
     s.add_argument("--coverage", action="store_true",
                    help="after the run, list the steps and routes no test went through (engine target only)")
+    s.add_argument("--no-criteria", action="store_true",
+                   help="don't grade a test's criteria: list with the engine's model")
     s.add_argument("--live-tools", action="store_true",
                    help="call tools' real services instead of their mock responses")
     s.add_argument("--target", default="engine", metavar="TARGETS",

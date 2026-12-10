@@ -28,7 +28,7 @@ def test_cases_import_a_small_csv(run, engine, tmp_path):
     }]
     test_file = folder / "tests" / "balance-by-phone.yaml"
     assert "tests/balance-by-phone.yaml" in out
-    assert "criteria are not checked by vk test" in out
+    assert "criteria: 2 checks" in out and "criteria are not checked" not in out
     doc = yaml.safe_load(test_file.read_text(encoding="utf-8"))
     assert doc == {
         "name": "Balance by phone",

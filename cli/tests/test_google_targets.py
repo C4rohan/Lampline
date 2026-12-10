@@ -65,7 +65,9 @@ def google(engine, monkeypatch, tmp_path, capsys):
     monkeypatch.chdir(tmp_path)
 
     def route(request):
-        return fake(request) if request.url.host.endswith("googleapis.com") else engine.handler(request)
+        host = request.url.host
+        google = host == "googleapis.com" or host.endswith(".googleapis.com")
+        return fake(request) if google else engine.handler(request)
 
     def _run(*argv):
         code = cli.main(list(argv), transport=httpx.MockTransport(route))
@@ -128,6 +130,15 @@ def test_a_model_caller_on_google_uses_the_engine_model(google, engine, tmp_path
     folder = make_folder(tmp_path, {"m": doc})
     code, out, err = google.run("test", str(folder), "--target", "dfcx", "--agent", DFCX)
     assert code == 0, out + err and engine.caller_asks
+
+
+def test_a_no_criteria_run_on_google_does_not_need_the_engine(google, engine, tmp_path):
+    doc = {**SCRIPTED, "criteria": ["The agent offers a new day"]}
+    folder = make_folder(tmp_path, {"r": doc})
+    code, out, err = google.run("test", str(folder), "--target", "dfcx", "--agent", DFCX, "--no-criteria")
+    assert code == 0, out + err
+    assert not [p for _, p in engine.requests if p.endswith("/health")]  # nothing to grade, so no engine
+    assert engine.grade_asks == []
 
 
 def test_mistakes_are_explained(google, tmp_path, monkeypatch):

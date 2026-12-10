@@ -1900,6 +1900,37 @@ def create_app(engine: Engine) -> FastAPI:
             raise HTTPException(502, f"the model couldn't play the caller: {exc}") from exc
         return {"line": line, "done": done}
 
+    @app.post("/v1/tests/grade", dependencies=auth)
+    async def test_grade(body: dict[str, Any]):
+        """The model's verdict on a test file's `criteria:` list, for `vk test`.
+
+        Uses the engine's own model, so `vk` needs no model key of its own."""
+        goal = str(body.get("goal") or "").strip()[:500]
+        criteria = body.get("criteria") or []
+        if not isinstance(criteria, list):
+            raise HTTPException(422, "criteria must be a list of checks")
+        crit = [str(c).strip()[:300] for c in criteria if str(c).strip()]
+        if not crit:
+            raise HTTPException(422, "there is nothing to grade: criteria is empty")
+        if len(crit) > evals_module.MAX_CRITERIA:
+            raise HTTPException(422, f"at most {evals_module.MAX_CRITERIA} criteria")
+        lines = body.get("transcript") or []
+        if not isinstance(lines, list):
+            raise HTTPException(422, "transcript must be a list of {who, text}")
+        said = [{"who": "caller" if str(x.get("who")) == "caller" else "agent", "text": str(x.get("text") or "")}
+                for x in lines[-200:] if isinstance(x, dict)]       # evals.grade keeps the last 16,000 characters
+        run = {"goal": goal or "The caller's request is handled correctly, or they are passed to a person.",
+               "criteria": crit}
+        try:
+            llm = engine._make_llm() or make_llm(engine.cfg)
+        except ConfigError as exc:
+            raise HTTPException(503, str(exc)) from exc
+        async with engine._grading:
+            try:
+                return await evals_module.grade(llm, run, said)
+            except Exception as exc:  # noqa: BLE001 - shown to the person running the tests
+                raise HTTPException(502, f"the model couldn't grade the test: {exc}") from exc
+
     # -- users and roles -------------------------------------------------------
 
     @app.get("/v1/me", dependencies=auth)

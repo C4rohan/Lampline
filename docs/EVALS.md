@@ -147,9 +147,13 @@ vk cases import scripts.csv --dir agents/front-desk
 `vk cases import` sends the script text to the engine's existing conversion
 endpoint and writes one `tests/<case>.yaml` per converted case: a model-played
 `caller:` with the persona and goal. Converted eval criteria stay in the file
-as a top-level `criteria:` list for review. They are not copied into `expect`
-because they are "what must be true afterwards" checks that need model grading;
-`vk test` ignores them, and the import preview says they are not checked. CSV
+as a top-level `criteria:` list. They are not copied into `expect` because they
+are "what must be true afterwards" checks that need model grading: after the
+conversation, `vk test` asks the engine's model to grade each one against the
+transcript (the engine's own model, so `vk` needs no key), and a criterion that
+does not pass fails the test with its reason, like an `expect` failure. The
+same happens for a scripted test that has a `criteria:` list; `vk test
+--no-criteria` skips the grading. CSV
 and plain-text exports work directly. `.xlsx` files are zipped spreadsheets
 rather than readable text, so the command refuses them and asks you to save the
 sheet as CSV first. The command lists the files before writing them and asks

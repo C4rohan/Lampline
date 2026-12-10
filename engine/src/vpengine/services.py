@@ -119,7 +119,8 @@ LLM_PROVIDERS: tuple[LLMProvider, ...] = (
                 "moonshotai/kimi-k2.5", "pipecat.services.novita.llm", "NovitaLLMService", "novita_key",
                 base_url="https://api.novita.ai/openai"),
     LLMProvider("ollama", "Ollama", "On this computer · free", "Open models running on this computer or your own server.",
-                "qwen3:8b", "pipecat.services.ollama.llm", "OLLamaLLMService", fields=("ollama_url",)),
+                "qwen3:8b", "pipecat.services.ollama.llm", "OLLamaLLMService",
+                fields=("ollama_url", "llm_thinking")),
 )
 LLM_BY_NAME = {p.name: p for p in LLM_PROVIDERS}
 
@@ -185,6 +186,7 @@ SPECS: tuple[FieldSpec, ...] = (
     FieldSpec("novita_key", "NOVITA_API_KEY", "Novita AI API key", secret=True),
     FieldSpec("ollama_url", "OLLAMA_BASE_URL", "Ollama address"),
     FieldSpec("temperature", "VPE_LLM_TEMPERATURE", "Temperature"),
+    FieldSpec("llm_thinking", "VPE_LLM_THINKING", "Let the model think before it answers", choices=("off", "on")),
     FieldSpec("stt", "VPE_STT", "Speech to text", choices=("deepgram", "fish", "whisper", "moonshine", "parakeet", "whisper-server")),
     FieldSpec("deepgram_key", "DEEPGRAM_API_KEY", "Deepgram API key", secret=True),
     FieldSpec("stt_model", "VPE_STT_MODEL", "Deepgram model"),
@@ -326,6 +328,7 @@ class Config:
     novita_key: str = ""
     ollama_url: str = "http://localhost:11434/v1"
     temperature: float | None = None
+    llm_thinking: str = "off"
     stt: str = "deepgram"
     deepgram_key: str = ""
     stt_model: str = "nova-3-general"
@@ -691,7 +694,11 @@ def make_llm(cfg: Config) -> LLMService:
     if cfg.llm == "ollama":
         if not cfg.ollama_url:
             raise ConfigError("set the Ollama address, like http://localhost:11434/v1")
-        return service(base_url=cfg.ollama_url, settings=settings_for(service))
+        # A thinking model (qwen3 is the default) pauses before every answer, which on a
+        # CPU is seconds of silence per turn. Ollama's OpenAI-compatible API switches that
+        # off with reasoning_effort "none"; leave the field out to keep the model thinking.
+        extra = {} if cfg.llm_thinking == "on" else {"extra_body": {"reasoning_effort": "none"}}
+        return service(base_url=cfg.ollama_url, settings=settings_for(service, extra=extra))
     key = getattr(cfg, p.key)
     if not key:
         raise ConfigError(f"no {p.label} API key (Integrations, or {SPEC_BY_NAME[p.key].env})")
