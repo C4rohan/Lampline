@@ -40,6 +40,7 @@ services:
       # Set by scripts/docker-up.sh --free (no keys: Ollama, Moonshine and Kokoro); the Integrations page wins.
       VPE_LLM: "${VPE_LLM:-}"
       VPE_LLM_MODEL: "${VPE_LLM_MODEL:-}"
+      VPE_LLM_THINKING: "${VPE_LLM_THINKING:-}"
       VPE_STT: "${VPE_STT:-}"
       VPE_TTS: "${VPE_TTS:-}"
       VPE_AUTO_DOWNLOAD: "${VPE_AUTO_DOWNLOAD:-off}"

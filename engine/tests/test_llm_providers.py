@@ -123,3 +123,8 @@ def test_ollama_thinking_can_be_turned_back_on():
 def test_thinking_off_is_only_sent_to_ollama():
     service = make_llm(Config.load({"VPE_LLM": "openai", "OPENAI_API_KEY": "sk-test"}))
     assert "extra_body" not in service.build_chat_completion_params({})
+
+
+def test_the_thinking_setting_is_on_the_ollama_card():
+    ollama = next(p for p in LLM_PROVIDERS if p.name == "ollama")
+    assert "llm_thinking" in ollama.fields
