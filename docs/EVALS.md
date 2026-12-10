@@ -123,6 +123,26 @@ the persona text per file), and the engine serves them at
   **Replay as a test**. The Evals page opens with the caller's lines, and the
   agent's call checks as the pass criteria. Add the number to call and start.
 
+## Keep a failed real call as a test
+
+A failed real call already holds the best test you will get: what the caller
+said, and which of the agent's call checks did not pass. Keep it as a file, and
+it stays fixed — the next change that breaks that conversation fails `vk test`.
+
+```bash
+vk calls agents/front-desk --failed                 # read the failed calls, write nothing
+vk calls agents/front-desk --failed --to-tests      # write tests/replay-<date>-<id>.yaml
+```
+
+Each written test plays the caller's lines again with a model-played caller, and
+keeps the agent's call checks as `criteria`, so `vk test` runs it like any other
+test. Running the command again keeps the files it already wrote.
+
+A real call can hold real details, and these files go into git. Every document
+is scanned with the same personal-data checks as `vk lint` (VK2xx) and is
+refused unless you add `--allow-personal-data`, which is your decision to keep
+it. `--limit N` reads N calls (1 to 50, default 10).
+
 ## Import test scripts
 
 Already have IVR or voice tests in **Hammer**, **Cyara**, a spreadsheet or a

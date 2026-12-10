@@ -108,5 +108,20 @@ class EngineClient:
             raise ApiError(0, "the engine returned no test cases")
         return cases
 
+    def calls(self, agent: str = "", *, failed: bool = False, limit: int = 10, timeout: float = 60.0) -> list[dict]:
+        """Recent real calls on the engine, newest first; `failed` keeps the ones a call check failed."""
+        params: dict[str, Any] = {"agent": agent or self.agent.name, "limit": limit}
+        if failed:
+            params["grade"] = "failed"
+        reply = self._request("GET", "/calls", params=params, timeout=timeout)
+        calls = reply.get("calls")
+        if not isinstance(calls, list):
+            raise ApiError(0, "the engine returned no calls")
+        return calls
+
+    def replay_draft(self, call_id: str, *, timeout: float = 60.0) -> dict:
+        """A draft test for a past call: the caller's lines as a persona, plus the agent's checks."""
+        return self._request("POST", "/evals/replay", json={"call_id": call_id}, timeout=timeout)
+
     def end_chat(self, run_id: str) -> dict:
         return self._request("POST", f"/chat/sessions/{run_id}/end", json={})
