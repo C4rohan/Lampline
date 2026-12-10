@@ -8,7 +8,7 @@ branding:
 # Use it from another repo, pinned to a release:
 #
 #   - uses: actions/checkout@v7
-#   - uses: C4rohan/lampline/.github/actions/vk@v0.5.7
+#   - uses: C4rohan/lampline/.github/actions/vk@v0.5.8
 #     with:
 #       agents: agents/*
 #

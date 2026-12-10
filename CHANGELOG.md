@@ -2,10 +2,15 @@
 
 Releases are tagged on `prod` ([docs/BRANCHES.md](docs/BRANCHES.md)).
 
-## Unreleased (on dev)
+## v0.5.8
+
+Both features in this release are from @Beehtrix, their first contributions. Thank you.
+
+### Tests
+- **`vk test` grades a test's `criteria:` list.** After the conversation, the engine's own model checks each criterion against the transcript, so `vk` needs no model key. A criterion that isn't met fails the test with the model's reason, like an `expect` failure, and JUnit reports it as a `failure`. This works for scripted and model-played-caller tests, and on the `dfcx` and `ces` targets too. If grading itself fails, the test fails with "could not grade the criteria" and keeps its transcript. `--no-criteria` skips grading, and a Google-only run with it doesn't need the engine. Criteria kept by `vk cases import` are now checked (#168, #171).
 
 ### Engine
-- **Ollama answers without the pause.** A thinking model, including the default `qwen3`, reasoned before every reply, which is seconds of silence per turn — over 90 seconds for one turn on a CPU. The engine now sends `reasoning_effort: "none"` to Ollama, as it already runs Claude with thinking off, and `VPE_LLM_THINKING=on` (or the Integrations page) lets the model think again (#169).
+- **Ollama answers without the pause.** Thinking models, including the default `qwen3`, reasoned before every reply: seconds of silence per turn, and over 90 seconds for one turn on a CPU. The engine now sends `reasoning_effort: "none"` to Ollama (Claude already runs with thinking off), which took a qwen3 reply from about 18 to 2 seconds in our test. `VPE_LLM_THINKING=on`, or the menu on the Ollama card in Integrations, turns thinking back on, and Docker passes the variable through (#169, #170, #173).
 
 ## v0.5.7
 
