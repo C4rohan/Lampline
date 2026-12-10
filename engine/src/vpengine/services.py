@@ -119,7 +119,8 @@ LLM_PROVIDERS: tuple[LLMProvider, ...] = (
                 "moonshotai/kimi-k2.5", "pipecat.services.novita.llm", "NovitaLLMService", "novita_key",
                 base_url="https://api.novita.ai/openai"),
     LLMProvider("ollama", "Ollama", "On this computer · free", "Open models running on this computer or your own server.",
-                "qwen3:8b", "pipecat.services.ollama.llm", "OLLamaLLMService", fields=("ollama_url",)),
+                "qwen3:8b", "pipecat.services.ollama.llm", "OLLamaLLMService",
+                fields=("ollama_url", "llm_thinking")),
 )
 LLM_BY_NAME = {p.name: p for p in LLM_PROVIDERS}
 
