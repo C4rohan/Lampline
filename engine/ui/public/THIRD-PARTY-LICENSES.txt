@@ -1,7 +1,7 @@
 Third-party software bundled in this web app
 ==============================================
 
-@dagrejs/dagre 3.1.4 (MIT)
+@dagrejs/dagre 3.1.5 (MIT)
 ------------------------------------------------------------
 Copyright (c) 2012-2014 Chris Pettitt
 
@@ -24,7 +24,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 
-@dagrejs/graphlib 4.0.8 (MIT)
+@dagrejs/graphlib 4.1.0 (MIT)
 ------------------------------------------------------------
 Copyright (c) 2012-2014 Chris Pettitt
 
@@ -47,7 +47,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 
-@floating-ui/core 1.8.0 (MIT)
+@floating-ui/core 1.8.1 (MIT)
 ------------------------------------------------------------
 MIT License
 
@@ -71,7 +71,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 
-@floating-ui/dom 1.8.0 (MIT)
+@floating-ui/dom 1.8.1 (MIT)
 ------------------------------------------------------------
 MIT License
 
@@ -95,7 +95,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 
-@floating-ui/react-dom 2.1.9 (MIT)
+@floating-ui/react-dom 2.1.10 (MIT)
 ------------------------------------------------------------
 MIT License
 
@@ -119,7 +119,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 
-@floating-ui/utils 0.2.12 (MIT)
+@floating-ui/utils 0.2.13 (MIT)
 ------------------------------------------------------------
 MIT License
 
@@ -143,7 +143,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 
-@radix-ui/react-accessible-icon 1.2.3 (MIT)
+@radix-ui/react-accessible-icon 1.2.5 (MIT)
 ------------------------------------------------------------
 MIT License
 
@@ -168,7 +168,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-@radix-ui/react-accordion 1.3.4 (MIT)
+@radix-ui/react-accordion 1.3.6 (MIT)
 ------------------------------------------------------------
 MIT License
 
@@ -193,7 +193,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-@radix-ui/react-alert-dialog 1.2.4 (MIT)
+@radix-ui/react-alert-dialog 1.2.6 (MIT)
 ------------------------------------------------------------
 MIT License
 
@@ -218,7 +218,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-@radix-ui/react-arrow 1.1.20 (MIT)
+@radix-ui/react-arrow 1.1.21 (MIT)
 ------------------------------------------------------------
 MIT License
 
@@ -243,7 +243,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-@radix-ui/react-aspect-ratio 1.2.3 (MIT)
+@radix-ui/react-aspect-ratio 1.2.4 (MIT)
 ------------------------------------------------------------
 MIT License
 
@@ -268,7 +268,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-@radix-ui/react-avatar 1.3.4 (MIT)
+@radix-ui/react-avatar 1.3.5 (MIT)
 ------------------------------------------------------------
 MIT License
 
@@ -293,7 +293,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-@radix-ui/react-checkbox 1.4.4 (MIT)
+@radix-ui/react-checkbox 1.4.6 (MIT)
 ------------------------------------------------------------
 MIT License
 
@@ -318,7 +318,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-@radix-ui/react-collapsible 1.2.4 (MIT)
+@radix-ui/react-collapsible 1.2.6 (MIT)
 ------------------------------------------------------------
 MIT License
 
@@ -343,7 +343,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-@radix-ui/react-collection 1.2.3 (MIT)
+@radix-ui/react-collection 1.2.4 (MIT)
 ------------------------------------------------------------
 MIT License
 
@@ -418,7 +418,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-@radix-ui/react-context-menu 2.4.4 (MIT)
+@radix-ui/react-context-menu 2.5.1 (MIT)
 ------------------------------------------------------------
 MIT License
 
@@ -443,7 +443,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-@radix-ui/react-dialog 1.3.4 (MIT)
+@radix-ui/react-dialog 1.3.6 (MIT)
 ------------------------------------------------------------
 MIT License
 
@@ -493,7 +493,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-@radix-ui/react-dismissable-layer 1.2.4 (MIT)
+@radix-ui/react-dismissable-layer 1.2.5 (MIT)
 ------------------------------------------------------------
 MIT License
 
@@ -518,7 +518,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-@radix-ui/react-dropdown-menu 2.2.4 (MIT)
+@radix-ui/react-dropdown-menu 2.3.1 (MIT)
 ------------------------------------------------------------
 MIT License
 
@@ -568,7 +568,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-@radix-ui/react-focus-scope 1.3.4 (MIT)
+@radix-ui/react-focus-scope 1.3.5 (MIT)
 ------------------------------------------------------------
 MIT License
 
@@ -593,7 +593,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-@radix-ui/react-form 0.3.3 (MIT)
+@radix-ui/react-form 0.3.5 (MIT)
 ------------------------------------------------------------
 MIT License
 
@@ -618,7 +618,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-@radix-ui/react-hover-card 1.2.4 (MIT)
+@radix-ui/react-hover-card 1.3.1 (MIT)
 ------------------------------------------------------------
 MIT License
 
@@ -643,7 +643,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-@radix-ui/react-id 1.1.6 (MIT)
+@radix-ui/react-id 1.1.7 (MIT)
 ------------------------------------------------------------
 MIT License
 
@@ -668,7 +668,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-@radix-ui/react-label 2.1.20 (MIT)
+@radix-ui/react-label 2.1.21 (MIT)
 ------------------------------------------------------------
 MIT License
 
@@ -693,7 +693,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-@radix-ui/react-menu 2.2.4 (MIT)
+@radix-ui/react-menu 2.3.1 (MIT)
 ------------------------------------------------------------
 MIT License
 
@@ -718,7 +718,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-@radix-ui/react-menubar 1.2.4 (MIT)
+@radix-ui/react-menubar 1.3.1 (MIT)
 ------------------------------------------------------------
 MIT License
 
@@ -743,7 +743,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-@radix-ui/react-navigation-menu 1.4.4 (MIT)
+@radix-ui/react-navigation-menu 1.4.6 (MIT)
 ------------------------------------------------------------
 MIT License
 
@@ -768,7 +768,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-@radix-ui/react-one-time-password-field 0.2.4 (MIT)
+@radix-ui/react-one-time-password-field 0.2.6 (MIT)
 ------------------------------------------------------------
 MIT License
 
@@ -793,7 +793,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-@radix-ui/react-password-toggle-field 0.2.4 (MIT)
+@radix-ui/react-password-toggle-field 0.2.6 (MIT)
 ------------------------------------------------------------
 MIT License
 
@@ -818,7 +818,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-@radix-ui/react-popover 1.3.4 (MIT)
+@radix-ui/react-popover 1.4.1 (MIT)
 ------------------------------------------------------------
 MIT License
 
@@ -843,7 +843,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-@radix-ui/react-popper 1.4.3 (MIT)
+@radix-ui/react-popper 1.5.1 (MIT)
 ------------------------------------------------------------
 MIT License
 
@@ -868,7 +868,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-@radix-ui/react-portal 1.2.3 (MIT)
+@radix-ui/react-portal 1.3.1 (MIT)
 ------------------------------------------------------------
 MIT License
 
@@ -893,7 +893,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-@radix-ui/react-presence 1.1.13 (MIT)
+@radix-ui/react-presence 1.1.15 (MIT)
 ------------------------------------------------------------
 MIT License
 
@@ -918,7 +918,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-@radix-ui/react-primitive 2.2.3 (MIT)
+@radix-ui/react-primitive 2.2.4 (MIT)
 ------------------------------------------------------------
 MIT License
 
@@ -943,7 +943,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-@radix-ui/react-progress 1.2.4 (MIT)
+@radix-ui/react-progress 1.2.5 (MIT)
 ------------------------------------------------------------
 MIT License
 
@@ -968,7 +968,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-@radix-ui/react-radio-group 1.5.4 (MIT)
+@radix-ui/react-radio-group 1.5.6 (MIT)
 ------------------------------------------------------------
 MIT License
 
@@ -993,7 +993,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-@radix-ui/react-roving-focus 1.2.4 (MIT)
+@radix-ui/react-roving-focus 1.2.6 (MIT)
 ------------------------------------------------------------
 MIT License
 
@@ -1018,7 +1018,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-@radix-ui/react-scroll-area 1.4.3 (MIT)
+@radix-ui/react-scroll-area 1.4.5 (MIT)
 ------------------------------------------------------------
 MIT License
 
@@ -1043,7 +1043,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-@radix-ui/react-select 2.4.4 (MIT)
+@radix-ui/react-select 2.5.1 (MIT)
 ------------------------------------------------------------
 MIT License
 
@@ -1068,7 +1068,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-@radix-ui/react-separator 1.2.3 (MIT)
+@radix-ui/react-separator 1.2.4 (MIT)
 ------------------------------------------------------------
 MIT License
 
@@ -1093,7 +1093,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-@radix-ui/react-slider 1.6.4 (MIT)
+@radix-ui/react-slider 1.7.1 (MIT)
 ------------------------------------------------------------
 MIT License
 
@@ -1118,7 +1118,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-@radix-ui/react-slot 1.5.3 (MIT)
+@radix-ui/react-slot 1.5.4 (MIT)
 ------------------------------------------------------------
 MIT License
 
@@ -1143,7 +1143,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-@radix-ui/react-switch 1.4.4 (MIT)
+@radix-ui/react-switch 1.4.6 (MIT)
 ------------------------------------------------------------
 MIT License
 
@@ -1168,7 +1168,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-@radix-ui/react-tabs 1.2.4 (MIT)
+@radix-ui/react-tabs 1.2.6 (MIT)
 ------------------------------------------------------------
 MIT License
 
@@ -1193,7 +1193,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-@radix-ui/react-toast 1.3.4 (MIT)
+@radix-ui/react-toast 1.3.6 (MIT)
 ------------------------------------------------------------
 MIT License
 
@@ -1218,7 +1218,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-@radix-ui/react-toggle 1.2.4 (MIT)
+@radix-ui/react-toggle 1.2.5 (MIT)
 ------------------------------------------------------------
 MIT License
 
@@ -1243,7 +1243,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-@radix-ui/react-toggle-group 1.2.4 (MIT)
+@radix-ui/react-toggle-group 1.2.6 (MIT)
 ------------------------------------------------------------
 MIT License
 
@@ -1268,7 +1268,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-@radix-ui/react-toolbar 1.2.4 (MIT)
+@radix-ui/react-toolbar 1.2.6 (MIT)
 ------------------------------------------------------------
 MIT License
 
@@ -1293,7 +1293,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-@radix-ui/react-tooltip 1.4.4 (MIT)
+@radix-ui/react-tooltip 1.5.1 (MIT)
 ------------------------------------------------------------
 MIT License
 
@@ -1343,7 +1343,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-@radix-ui/react-use-controllable-state 1.3.3 (MIT)
+@radix-ui/react-use-controllable-state 1.3.4 (MIT)
 ------------------------------------------------------------
 MIT License
 
@@ -1493,7 +1493,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-@radix-ui/react-use-size 1.1.7 (MIT)
+@radix-ui/react-use-size 1.1.8 (MIT)
 ------------------------------------------------------------
 MIT License
 
@@ -1518,7 +1518,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-@radix-ui/react-visually-hidden 1.2.16 (MIT)
+@radix-ui/react-visually-hidden 1.2.17 (MIT)
 ------------------------------------------------------------
 MIT License
 
@@ -1543,7 +1543,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-@radix-ui/utils 0.0.5 (MIT)
+@radix-ui/utils 0.0.6 (MIT)
 ------------------------------------------------------------
 MIT License
 
@@ -2204,7 +2204,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-lucide-react 1.90.0 (ISC)
+lucide-react 1.94.0 (ISC)
 ------------------------------------------------------------
 ISC License
 
@@ -2251,7 +2251,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-radix-ui 1.8.4 (MIT)
+radix-ui 1.9.1 (MIT)
 ------------------------------------------------------------
 MIT License
 
