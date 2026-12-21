@@ -6,7 +6,7 @@ from vk import scenario
 
 CALL = {
     "id": "c-7f21",
-    "started": "2026-12-10T09:12:00Z",
+    "started": 1796893920.0,          # the engine sends a Unix timestamp: 2026-12-10 09:12 UTC
     "channel": "phone",
     "grade_results": {
         "goal_met": False,
@@ -36,6 +36,7 @@ def test_calls_lists_the_failed_calls_of_one_agent(run, engine, tmp_path):
 
     assert code == 0 and not err
     assert "c-7f21" in out and "Confirm the appointment time" in out
+    assert "2026-12-10 09:12 UTC" in out
     assert "never said the time" in out
     assert "add --to-tests" in out
     assert engine.call_asks == [{"agent": "front-desk", "limit": "10", "grade": "failed"}]
@@ -139,3 +140,11 @@ def test_calls_replay_a_missing_call_is_reported(run, engine, tmp_path):
     assert code == 0
     assert "error: call c-7f21: no such call" in err
     assert "wrote 0 replay tests" in out
+
+
+def test_a_start_time_given_as_text_or_missing_still_names_the_file():
+    from vk import replay
+
+    assert replay.file_stem({**CALL, "started": "2026-12-10T09:12:00Z"}) == "replay-2026-12-10-c-7f21"
+    assert replay.file_stem({**CALL, "started": None}) == "replay-undated-c-7f21"
+    assert replay.started_text({**CALL, "started": "not a time"}) == ""

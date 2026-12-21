@@ -14,10 +14,31 @@ person's decision to keep it anyway.
 from __future__ import annotations
 
 import re
+from datetime import datetime, timezone
 
 from vk import phi
 
 MAX_CRITERIA = 12          # the same limit scenario.py enforces per test file
+
+
+def started(call: dict) -> datetime | None:
+    """When the call started, in UTC. The engine sends a Unix timestamp; an ISO string is read too."""
+    value = call.get("started")
+    try:
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            return datetime.fromtimestamp(value, tz=timezone.utc)
+        if isinstance(value, str) and value.strip():
+            when = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+            return when if when.tzinfo else when.replace(tzinfo=timezone.utc)
+    except (ValueError, OverflowError, OSError):
+        pass
+    return None
+
+
+def started_text(call: dict) -> str:
+    """`2026-12-10 09:12 UTC`, or "" when the call has no start time."""
+    when = started(call)
+    return when.strftime("%Y-%m-%d %H:%M UTC") if when else ""
 
 
 def failed_checks(call: dict) -> list[dict]:
@@ -28,7 +49,8 @@ def failed_checks(call: dict) -> list[dict]:
 
 def test_name(call: dict) -> str:
     """What the written test is called in a `vk test` report."""
-    day = str(call.get("started") or "")[:10]
+    when = started(call)
+    day = when.strftime("%Y-%m-%d") if when else ""
     return f"replay of call {call.get('id')}" + (f" from {day}" if day else "")
 
 
@@ -45,7 +67,8 @@ def test_doc(call: dict, draft: dict) -> dict:
 
 def file_stem(call: dict) -> str:
     """`replay-<date>-<id>`, safe as a file name on every platform."""
-    day = str(call.get("started") or "")[:10] or "undated"
+    when = started(call)
+    day = when.strftime("%Y-%m-%d") if when else "undated"
     stem = f"replay-{day}-{call.get('id') or 'call'}".lower()
     return re.sub(r"[^a-z0-9]+", "-", stem).strip("-") or "replay-call"
 
