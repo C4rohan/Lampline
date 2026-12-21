@@ -31,6 +31,10 @@ class FakeEngine:
         self.convert_requests: list[dict] = []
         self.converted_cases: list[dict] = []
         self.grade_asks: list[dict] = []
+        self.calls: list[dict] = []            # GET /calls replies (newest first)
+        self.call_asks: list[dict] = []
+        self.replay_asks: list[dict] = []
+        self.replay_drafts: dict[str, dict] = {}   # call_id -> draft; a missing key answers 404
         self.grade_reply: dict | None = None   # else every criterion passes
         self.grade_status: int | None = None   # set to make grading fail
         self.reply_delays: dict[str, float] = {}
@@ -52,6 +56,20 @@ class FakeEngine:
         if request.method == "POST" and path == "/evals/cases/convert":
             self.convert_requests.append(body)
             return httpx.Response(200, json={"cases": self.converted_cases})
+        if request.method == "GET" and path == "/calls":
+            params = dict(request.url.params)
+            with self._lock:
+                self.call_asks.append(params)
+            limit = int(params.get("limit") or 50)
+            return httpx.Response(200, json={"calls": self.calls[:limit], "keeping": True, "days": 30,
+                                             "recordings": False})
+        if request.method == "POST" and path == "/evals/replay":
+            with self._lock:
+                self.replay_asks.append(body)
+            draft = self.replay_drafts.get(str(body.get("call_id") or ""))
+            if draft is None:
+                return httpx.Response(404, json={"detail": "no such call"})
+            return httpx.Response(200, json=draft)
         if request.method == "POST" and path == "/tests/grade":
             with self._lock:
                 self.grade_asks.append(body)
