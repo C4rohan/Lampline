@@ -94,6 +94,22 @@ def test_calls_to_tests_keeps_an_existing_replay(run, engine, tmp_path):
     assert code == 0
     assert "kept existing tests/replay-2026-12-10-c-7f21.yaml" in out
     assert written.read_text(encoding="utf-8") == "name: mine\n"
+    assert engine.replay_asks == []
+
+
+def test_calls_rerun_keeps_a_replay_written_with_personal_data_allowed(run, engine, tmp_path):
+    folder = make_folder(tmp_path)
+    engine.calls = [CALL]
+    engine.replay_drafts = {"c-7f21": {**DRAFT, "persona": f"{DRAFT['persona']} Their SSN is 219-09-9999."}}
+    written = folder / "tests" / "replay-2026-12-10-c-7f21.yaml"
+    code, _, _ = run("calls", str(folder), "--failed", "--to-tests", "--allow-personal-data")
+    assert code == 0 and written.is_file()
+
+    code, out, err = run("calls", str(folder), "--failed", "--to-tests")
+
+    assert code == 0 and not err
+    assert "kept existing tests/replay-2026-12-10-c-7f21.yaml" in out
+    assert "refused" not in out
 
 
 def test_calls_with_no_calls_says_so(run, engine, tmp_path):

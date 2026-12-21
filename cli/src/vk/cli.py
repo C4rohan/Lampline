@@ -428,6 +428,12 @@ def cmd_calls(args) -> int:
             call_id = str(call.get("id") or "")
             if not call_id:
                 continue
+            path = tests / f"{replay.file_stem(call)}.yaml"
+            rel = path.relative_to(folder)
+            if path.exists():                   # kept before: no engine round trip, no second scan
+                _out(f"kept existing {rel}")
+                kept += 1
+                continue
             try:
                 draft = client.replay_draft(call_id)
             except ApiError as exc:
@@ -440,12 +446,6 @@ def cmd_calls(args) -> int:
                 _err(f"error: call {call_id} holds personal data ({codes}: {hits[0].label}).")
                 _err("  Not written. Add --allow-personal-data if it is made-up data for a test.")
                 refused += 1
-                continue
-            path = tests / f"{replay.file_stem(call)}.yaml"
-            rel = path.relative_to(folder)
-            if path.exists():
-                _out(f"kept existing {rel}")
-                kept += 1
                 continue
             tests.mkdir(exist_ok=True)
             path.write_text(yaml.safe_dump(doc, sort_keys=False, allow_unicode=True, width=100), encoding="utf-8")
