@@ -143,6 +143,11 @@ is scanned with the same personal-data checks as `vk lint` (VK2xx) and is
 refused unless you add `--allow-personal-data`, which is your decision to keep
 it. `--limit N` reads N calls (1 to 50, default 10).
 
+The checks look for numbers, email addresses and dates, not names, so read a
+replay before you commit it. Run `vk calls` on the engine's own computer (or
+with `VPE_REMOTE_EDITING` on): like the Calls page, call history isn't served
+over the network otherwise.
+
 ## Import test scripts
 
 Already have IVR or voice tests in **Hammer**, **Cyara**, a spreadsheet or a

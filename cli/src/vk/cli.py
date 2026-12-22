@@ -416,7 +416,7 @@ def cmd_calls(args) -> int:
             return 0
         _out(f"{'failed ' if failed_only else ''}calls for {name} ({len(calls)}):")
         for call in calls:
-            when = str(call.get("started") or "")[:19].replace("T", " ")
+            when = replay.started_text(call)
             _out(f"  {call.get('id')}  {when}  {call.get('channel') or ''}".rstrip())
             for check in replay.failed_checks(call):
                 _out(f"    failed: {check.get('criterion')}: {check.get('reason') or 'no reason given'}")
