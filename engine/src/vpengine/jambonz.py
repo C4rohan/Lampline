@@ -141,32 +141,32 @@ class JambonzFrameSerializer(FrameSerializer):
     async def setup(self, setup: FrameProcessorSetup):
         self._sample_rate = self._params.sample_rate or setup.audio_in_sample_rate
 
-    async def serialize(self, frame: Frame) -> str | bytes | None:
+    async def serialize(self, frame: Frame) -> list[str | bytes]:
         if isinstance(frame, InterruptionFrame):
-            return json.dumps({"type": "killAudio"})
+            return [json.dumps({"type": "killAudio"})]
         if isinstance(frame, (EndFrame, CancelFrame)):
             if self._params.hang_up and not self._ended:
                 self._ended = True
-                return json.dumps({"type": "disconnect"})
-            return None
+                return [json.dumps({"type": "disconnect"})]
+            return []
         if isinstance(frame, AudioRawFrame):
             audio = await self._out.resample(frame.audio, frame.sample_rate, self._rate)
-            return audio or None
-        return None
+            return [audio] if audio else []
+        return []
 
-    async def deserialize(self, data: str | bytes) -> Frame | None:
+    async def deserialize(self, data: str | bytes) -> list[Frame]:
         if isinstance(data, (bytes, bytearray)):
             audio = await self._in.resample(bytes(data), self._rate, self._sample_rate or self._rate)
             if not audio:
-                return None
-            return InputAudioRawFrame(audio=audio, num_channels=1, sample_rate=self._sample_rate or self._rate)
+                return []
+            return [InputAudioRawFrame(audio=audio, num_channels=1, sample_rate=self._sample_rate or self._rate)]
         try:
             message = json.loads(data)
         except ValueError:
-            return None
+            return []
         if isinstance(message, dict) and message.get("event") == "dtmf":
             try:
-                return InputDTMFFrame(KeypadEntry(str(message.get("dtmf"))))
+                return [InputDTMFFrame(KeypadEntry(str(message.get("dtmf"))))]
             except ValueError:
-                return None
-        return None        # playDone, mark and anything newer: nothing for the agent to do
+                return []
+        return []          # playDone, mark and anything newer: nothing for the agent to do

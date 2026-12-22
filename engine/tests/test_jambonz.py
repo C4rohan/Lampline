@@ -121,15 +121,17 @@ async def test_serializer_maps_frames():
     setup = FrameProcessorSetup.__new__(FrameProcessorSetup)
     setup.audio_in_sample_rate = 8000
     await s.setup(setup)
-    assert json.loads(await s.serialize(InterruptionFrame())) == {"type": "killAudio"}
-    out = await s.serialize(OutputAudioRawFrame(audio=b"\x01\x00" * 160, sample_rate=8000, num_channels=1))
+    [kill] = await s.serialize(InterruptionFrame())
+    assert json.loads(kill) == {"type": "killAudio"}
+    [out] = await s.serialize(OutputAudioRawFrame(audio=b"\x01\x00" * 160, sample_rate=8000, num_channels=1))
     assert isinstance(out, bytes) and len(out) == 320
-    assert json.loads(await s.serialize(EndFrame())) == {"type": "disconnect"}
-    assert await s.serialize(EndFrame()) is None                                  # only once
-    dtmf = await s.deserialize(json.dumps({"event": "dtmf", "dtmf": "5", "duration": "1600"}))
+    [bye] = await s.serialize(EndFrame())
+    assert json.loads(bye) == {"type": "disconnect"}
+    assert await s.serialize(EndFrame()) == []                                    # only once
+    [dtmf] = await s.deserialize(json.dumps({"event": "dtmf", "dtmf": "5", "duration": "1600"}))
     assert isinstance(dtmf, InputDTMFFrame) and dtmf.button.value == "5"
-    assert await s.deserialize(json.dumps({"type": "playDone"})) is None
-    frame = await s.deserialize(b"\x00\x00" * 160)
+    assert await s.deserialize(json.dumps({"type": "playDone"})) == []
+    [frame] = await s.deserialize(b"\x00\x00" * 160)
     assert frame.sample_rate == 8000 and len(frame.audio) == 320
 
 
