@@ -2,6 +2,15 @@
 
 Releases are tagged on `prod` ([docs/BRANCHES.md](docs/BRANCHES.md)).
 
+## v0.5.9
+
+### Tests
+- **`vk calls DIR --failed --to-tests` keeps a failed real call as a test.** `vk calls` lists an agent's recent calls and why their call checks failed; `--to-tests` writes each failed one as `tests/replay-<date>-<id>.yaml`, where a model-played caller says the same lines again and the call checks become `criteria:`. A replay that looks like it holds personal data is refused unless you pass `--allow-personal-data`; the check doesn't catch names, so read a replay before you commit it. Files already written are kept. It runs on the engine's own computer, where the call history is. Thanks @Beehtrix (#101, #177, #181, #184).
+
+### Engine
+- **Pipecat 1.19**, up from 1.17. The jambonz serializer returns lists, as 1.19 expects (#179, #182).
+- onnx-asr 0.13 for Parakeet speech to text, and newer web app packages (#178, #180, #183).
+
 ## v0.5.8
 
 Both features in this release are from @Beehtrix, their first contributions. Thank you.
