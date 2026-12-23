@@ -52,6 +52,7 @@ Two sections are notes for you and your tools, not part of the agent itself:
 | `vk import dfcx\|ces\|auto EXPORT [--dir D] [--name N]` | Turn a Dialogflow CX or CX Agent Studio export (zip or folder) into an agent folder, offline. See [Import](#import) |
 | `vk export ces\|dfcx DIR [--out F] [--folder]` | Write an agent folder as a CX Agent Studio app or a Dialogflow CX agent, offline. See [Export](#export) |
 | `vk skills install --target claude\|agents\|gemini` | Install the coding-agent skills (builder, fixer, Dialogflow tester, reviewer) |
+| `vk calls DIR [--failed] [--to-tests]` | List an agent's recent real calls, and keep the failed ones as tests ([docs/EVALS.md](../docs/EVALS.md)) |
 | `vk mcp [--dir agents] [--url URL]` | Serve the agent folders and their tests to MCP clients over stdio ([MCP server](#mcp-server)) |
 
 Changes reach real callers when the folder does: review them as pull requests
@@ -534,7 +535,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: C4rohan/lampline/.github/actions/vk@v0.5.8
+      - uses: C4rohan/lampline/.github/actions/vk@v0.5.9
         with:
           agents: agents/*          # agent folders, or a folder of them; globs work
 ```
@@ -555,7 +556,7 @@ and pass its access token:
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
           service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
           token_format: access_token
-      - uses: C4rohan/lampline/.github/actions/vk@v0.5.8
+      - uses: C4rohan/lampline/.github/actions/vk@v0.5.9
         env:
           VK_GOOGLE_TOKEN: ${{ steps.google.outputs.access_token }}
         with:
@@ -576,7 +577,7 @@ and pass its access token:
 with the model your agents use:
 
 ```yaml
-      - uses: C4rohan/lampline/.github/actions/vk@v0.5.8
+      - uses: C4rohan/lampline/.github/actions/vk@v0.5.9
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         with:
