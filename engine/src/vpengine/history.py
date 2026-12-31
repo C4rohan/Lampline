@@ -31,7 +31,7 @@ import threading
 import time
 import wave
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterable
 
 from .pricing import percentile
 
@@ -41,6 +41,10 @@ SKIP = {"variables"}                       # the final variables are stored once
 ID = re.compile(r"^[0-9a-f]{16}$")
 SCHEMA_VERSION = 1
 GRADES = ("passed", "failed", "error")
+OUTCOMES = {                               # list(outcome=...): how a call ended, as fixed SQL conditions
+    "transferred": "IFNULL(transferred_to, '') <> ''",
+    "error": "outcome = 'error'",          # the stored ending: never set on a call that was transferred
+}
 MAX_CHECKS = 12
 
 
@@ -209,7 +213,8 @@ class CallHistory:
 
     # ------------------------------------------------------------------ reading
     def list(self, *, agent: str = "", channel: str = "", query: str = "", before: float | None = None,
-             limit: int = 50, grade: str = "") -> list[dict]:
+             limit: int = 50, grade: str = "", outcome: Iterable[str] = ()) -> list[dict]:
+        """Newest first. Every filter given must match, each name in `outcome` (OUTCOMES) included."""
         if not self.path.exists():
             return []
         sql, args = "SELECT * FROM calls WHERE 1=1", []
@@ -222,6 +227,8 @@ class CallHistory:
         if grade in GRADES:
             sql += " AND grade = ?"
             args.append(grade)
+        for name in dict.fromkeys(outcome):
+            sql += f" AND {OUTCOMES[name]}"
         if query:
             like = "%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
             sql += " AND (contact LIKE ? ESCAPE '\\' OR collected LIKE ? ESCAPE '\\' OR events LIKE ? ESCAPE '\\')"

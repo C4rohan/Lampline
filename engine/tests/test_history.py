@@ -7,6 +7,7 @@ import dataclasses
 import json
 import time
 import wave
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -78,6 +79,70 @@ def test_prune_and_odd_ids(tmp_path):
     assert h.list()[0]["recording"]
     assert h.prune(30) == 1 and h.list() == [] and not (tmp_path / "recordings" / "0123456789abcdef.wav").exists()
     assert h.save_recording("../evil", b"\x00\x00", 16000, 1) is None
+
+
+def _finish(h, call_id, *, reason="disconnected", to="", error=None, channel="phone", said="Hello", age=0):
+    """Store a finished call the way the engine does: `to` hands it to a person, `error` is a failure during it."""
+    ended = {"type": "call_ended", "reason": f"transferred to {to}" if to else reason}
+    if to:
+        ended["transfer"] = {"to": to, "details": {}, "session_id": call_id}
+    h.save(SimpleNamespace(
+        id=call_id, created=time.time() - age, error=error, meta={"agent": "front-desk", "channel": channel, "contact": "+15550100"},
+        events=[{"type": "user_speech", "text": said}, *([{"type": "execution_error", "message": error}] if error else []), ended],
+        flow=SimpleNamespace(collected=lambda: [], variables={}, visited=[]), graph=SimpleNamespace(name="Front desk", steps={})))
+    return call_id
+
+
+def _ids(calls):
+    return [x["id"] for x in calls]
+
+
+def test_filter_by_how_calls_ended(tmp_path):
+    h = CallHistory(tmp_path)
+    assert h.list(outcome=["transferred"]) == []                                 # nothing kept yet
+    moved = _finish(h, "a" * 16, to="+15550199", age=50)
+    moved_after_error = _finish(h, "b" * 16, to="sip:desk@example.com", error="model timed out", age=40)
+    failed = _finish(h, "c" * 16, error="model timed out", age=30)
+    hung_up = _finish(h, "d" * 16, age=20)
+    h.db().execute("INSERT INTO calls (id, agent, started, ended, outcome, transferred_to) VALUES (?, 'a', ?, ?, '', NULL)",
+                   ("e" * 16, time.time() - 10, time.time()))                    # no transferred_to at all
+    h.db().commit()
+    assert _ids(h.list()) == ["e" * 16, hung_up, failed, moved_after_error, moved]
+    assert _ids(h.list(outcome=["transferred"])) == [moved_after_error, moved]   # an error before the hand-off doesn't hide it
+    assert _ids(h.list(outcome=["error"])) == [failed]                           # and it isn't listed as an error
+    assert h.list(outcome=["transferred", "error"]) == []                        # on purpose: a call has one ending
+
+
+def test_outcome_combines_with_the_other_filters(tmp_path):
+    h = CallHistory(tmp_path)
+    phone = _finish(h, "a" * 16, to="+15550199", said="My invoice is wrong", age=300)
+    browser = _finish(h, "b" * 16, to="+15550199", channel="browser", age=200)
+    _finish(h, "c" * 16, said="My invoice is wrong", age=100)
+    h.set_grade(phone, "failed", None)
+    h.set_grade("c" * 16, "failed", None)
+    assert _ids(h.list(outcome=["transferred"])) == [browser, phone]
+    assert _ids(h.list(outcome=["transferred"], channel="phone")) == [phone]
+    assert _ids(h.list(outcome=["transferred"], grade="failed")) == [phone]
+    assert _ids(h.list(outcome=["transferred"], query="invoice")) == [phone]
+    assert _ids(h.list(outcome=["transferred"], channel="browser", query="invoice")) == []
+    assert _ids(h.list(outcome=["transferred"], limit=1)) == [browser]
+    assert _ids(h.list(outcome=["transferred"], channel="phone", limit=1)) == [phone]    # the limit comes after the filters
+
+
+async def test_calls_api_filters_by_outcome(c):
+    moved = _finish(c.engine.history, "a" * 16, to="+15550199", age=20)
+    failed = _finish(c.engine.history, "b" * 16, error="model timed out", age=10)
+
+    async def listed(*outcome):
+        r = await c.get("/v1/calls", params={"outcome": list(outcome)})
+        assert r.status_code == 200
+        return _ids(r.json()["calls"])
+    assert await listed() == await listed("") == [failed, moved]                 # blank is no filter, like channel and q
+    assert await listed("transferred") == [moved]
+    assert await listed("error") == [failed]
+    assert await listed("transferred", "error") == []
+    r = await c.get("/v1/calls", params={"outcome": ["transferred", "escalated"]})
+    assert r.status_code == 422 and "transferred, error" in r.json()["detail"]   # not every call, as if it had matched
 
 
 def test_a_recorded_phone_call(cfg, agents_dir, tmp_path):

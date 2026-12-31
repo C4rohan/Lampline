@@ -16,7 +16,7 @@ Endpoints (all JSON; /v1/* need X-API-Key when VPE_API_KEY is set):
     PATCH  /v1/calls/webrtc/offer            {pc_id, candidates}
     GET    /v1/me                            who this key is, and its role
     GET    /v1/keys, POST /v1/keys {name, role}, DELETE /v1/keys/{id}   named keys (admin)
-    GET    /v1/calls                         call history (agent, channel, q, before, limit)
+    GET    /v1/calls                         call history (agent, channel, q, before, limit, grade, outcome)
     GET    /v1/calls/{id}                    one call: transcript, events, collected details
     GET    /v1/calls/{id}/recording          its recording (WAV), when recordings are on
     DELETE /v1/calls/{id}
@@ -45,7 +45,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qsl, urlsplit
 
-from fastapi import Depends, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -61,7 +61,7 @@ from . import graph as graph_module
 from .automation import Automations
 from .embed import Download as EmbedDownload, Embedder, MINILM
 from . import keys as keys_module
-from .history import CallHistory
+from .history import OUTCOMES, CallHistory
 from . import evals as evals_module
 from . import improve as improve_module
 from .library import KINDS, Library, LibraryError
@@ -1962,10 +1962,13 @@ def create_app(engine: Engine) -> FastAPI:
 
     @app.get("/v1/calls", dependencies=auth)
     async def list_calls(request: Request, agent: str = "", channel: str = "", q: str = "", before: float | None = None,
-                         limit: int = 50, grade: str = ""):
+                         limit: int = 50, grade: str = "", outcome: list[str] = Query([])):
         _local_only(request)            # callers' details, like records: this computer (or VPE_REMOTE_EDITING)
+        outcome = [o for o in outcome if o]                  # blank means no filter, like the other options
+        if any(o not in OUTCOMES for o in outcome):
+            raise HTTPException(422, f"outcome must be one of: {', '.join(OUTCOMES)}")
         calls = await asyncio.to_thread(engine.history.list, agent=agent, channel=channel, query=q[:100],
-                                        before=before, limit=limit, grade=grade)
+                                        before=before, limit=limit, grade=grade, outcome=outcome)
         return {"calls": calls, "keeping": engine.cfg.call_history != "off",
                 "days": int(engine.cfg.call_history_days or 30), "recordings": engine.cfg.call_recordings == "on"}
 
