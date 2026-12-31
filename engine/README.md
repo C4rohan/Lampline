@@ -799,11 +799,17 @@ machine is set up to protect real callers' details.
 
 The history file upgrades in place (schema version in `PRAGMA user_version`).
 
-The API: `GET /v1/calls` (`agent`, `channel`, `q`, `before`, `limit`, `grade`),
-`GET /v1/calls/summary` (`agent`, `days`), `GET /v1/calls/{id}`,
+The API: `GET /v1/calls` (`agent`, `channel`, `q`, `before`, `limit`, `grade`,
+`outcome`), `GET /v1/calls/summary` (`agent`, `days`), `GET /v1/calls/{id}`,
 `GET /v1/calls/{id}/recording`, `DELETE /v1/calls/{id}`,
 `POST /v1/calls/{id}/grade` (optional `{goal, criteria}`), `GET /v1/call-checks`,
 `PUT /v1/call-checks/{agent}` (`{goal, criteria, enabled}`), `DELETE /v1/call-checks/{agent}`.
+
+`outcome=transferred` lists calls handed to a person, and `outcome=error` calls
+that ended in an error. Filters combine, so a call must match all of them:
+`GET /v1/calls?channel=phone&outcome=transferred`. Give `outcome` twice to ask
+for both; that finds nothing today, because a transferred call is never stored
+as an error, even if something went wrong before the hand-off.
 
 ## Turn taking and response time
 
@@ -868,7 +874,7 @@ The folder runs as it is on disk: nothing to save or deploy first.
 | POST | `/v1/tests/caller` | `{persona, goal, transcript}`: what a model-played test caller says next (`vk test`) |
 | GET | `/v1/me` | who this key is, and its role |
 | GET, POST, DELETE | `/v1/keys`, `/v1/keys/{id}` | named keys with roles (admin) |
-| GET | `/v1/calls` | call history: `agent`, `channel`, `q`, `before`, `limit`, `grade` (`passed`, `failed`, `error`) |
+| GET | `/v1/calls` | call history: `agent`, `channel`, `q`, `before`, `limit`, `grade` (`passed`, `failed`, `error`), `outcome` (`transferred`, `error`; repeatable) |
 | GET | `/v1/calls/summary` | last `days` (7) for `agent` (all): calls, p50/p95 response, cost per call, checks passed |
 | POST | `/v1/calls/{id}/grade` | grade a kept call against its agent's checks (or `{goal, criteria}`) |
 | GET / PUT / DELETE | `/v1/call-checks`, `/v1/call-checks/{agent}` | checks that grade an agent's calls as they end |
